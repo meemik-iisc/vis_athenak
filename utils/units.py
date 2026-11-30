@@ -20,13 +20,14 @@ MYR_CGS = 3.15576e13                    # s
 MSUN_CGS = 1.98841586e33                # g, as in AthenaK's units.hpp
 
 # Units a quantity of each dimension can be shown in, as their value in cgs.
-# Density can also be shown as a number density, see Units.factor.
+# Density (column) can also be shown as a number density (column), see Units.factor.
 UNIT_NAMES = {
     "length": {"cm": 1.0, "pc": PC_CGS, "kpc": 1e3 * PC_CGS},
     "mass": {"g": 1.0, "Msun": MSUN_CGS},
     "time": {"s": 1.0, "yr": YR_CGS, "kyr": 1e3 * YR_CGS, "Myr": MYR_CGS},
     "velocity": {"cm/s": 1.0, "km/s": 1e5},
     "density": {"g/cm^3": 1.0, "cm^-3": None},
+    "column": {"g/cm^2": 1.0, "cm^-2": None},  # density x length (column density)
     "pressure": {"dyne/cm^2": 1.0, "erg/cm^3": 1.0},
     "temperature": {"K": 1.0},
     "magnetic": {"G": 1.0, "uG": 1e-6},
@@ -101,12 +102,15 @@ class Units:
                              f"use one of {['code', *names]}")
         if dimension == "density" and unit == "cm^-3":
             return self.number_density_cgs
+        if dimension == "column" and unit == "cm^-2":
+            return self.number_density_cgs * self.length_cgs
         code_cgs = {
             "length": self.length_cgs,
             "mass": self.mass_cgs,
             "time": self.time_cgs,
             "velocity": self.velocity_cgs,
             "density": self.density_cgs,
+            "column": self.density_cgs * self.length_cgs,
             "pressure": self.pressure_cgs,
             "temperature": self.temperature_cgs,
             "magnetic": self.magnetic_cgs,

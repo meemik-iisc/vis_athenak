@@ -13,7 +13,11 @@ the `temp` quantity; s = s_00, the wind tracer, clipped to [0, 1]):
     wind         cells with s > s_min (wind-polluted gas, mostly CGM in mixed cells)
     cold_wind    cells with T < T_cold and s > s_min
     wind_tracer  every cell weighted by s (the wind material itself)
-    analytic     wind mass injected so far for Mdot(t) = Mdot0 exp(-t/tau):
+    (a TIMESERIES_VARS label may contain <final>, the plotted mass at the
+    run's last frame (for analytic, at the end of its curve), e.g. "$M_{\\rm cold,final}$ = <final>")
+    analytic     wind mass injected so far: mdot t for a constant --mdot
+                 [Msun/yr] (config TIMESERIES["mdot"]), else for
+                 Mdot(t) = Mdot0 exp(-t/tau):
                  Mdot0 tau (1 - exp(-t/tau)), with Mdot0 [Msun/yr] and
                  tau = dt_mdot [code time] from the run's <problem> block
                  (turb_tcgm); left out for runs without them.  Not read
@@ -106,15 +110,19 @@ def _reduce_frame(job) -> tuple[str, int, float, dict[str, float]]:
         frame.unload()
 
 
-def analytic_mass(params: dict, t: np.ndarray) -> np.ndarray | None:
-    """Wind mass injected by time t (code units) for Mdot(t) = Mdot0 exp(-t/tau):
-    Mdot0 tau (1 - exp(-t/tau)), from <problem> Mdot0 [Msun/yr] and
-    dt_mdot = tau [code time]; None if absent."""
+def analytic_mass(params: dict, t: np.ndarray, mdot: float | None = None) -> np.ndarray | None:
+    """Wind mass injected by time t (code units).  With mdot [Msun/yr] given, a
+    constant rate: mdot t.  Else Mdot(t) = Mdot0 exp(-t/tau): Mdot0 tau
+    (1 - exp(-t/tau)), from <problem> Mdot0 [Msun/yr] and dt_mdot = tau
+    [code time]; None if absent."""
+    u = Units.from_params(params)
+    to_code = MSUN_CGS / YR_CGS / (u.mass_cgs / u.time_cgs)
+    if mdot is not None:
+        return mdot * to_code * np.asarray(t, dtype=float)
     problem = params.get("problem", {})
     if "Mdot0" not in problem or "dt_mdot" not in problem:
         return None
-    u = Units.from_params(params)
-    mdot0 = float(problem["Mdot0"]) * MSUN_CGS / YR_CGS / (u.mass_cgs / u.time_cgs)
+    mdot0 = float(problem["Mdot0"]) * to_code
     tau = float(problem["dt_mdot"])
     return mdot0 * tau * (1.0 - np.exp(-t / tau))
 
@@ -211,14 +219,32 @@ def plot_timeseries(series: dict[str, dict], labels: dict[str, str], opts: dict,
     (one run, or one panel per run) each quantity has its own colour too.
     """
     apply_fonts()
-    runs = list(series)
-    n_panels = 1 if opts["overlay"] else len(runs)
+    n_panels = 1 if opts["overlay"] else len(series)
     width, height = opts["figsize"]
     fig, axes = plt.subplots(n_panels, 1, sharex=True, squeeze=False,
                              figsize=(width, height * n_panels), layout="constrained")
-    axes = axes[:, 0]
+    draw_timeseries(fig, axes[:, 0], series, labels, opts)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=opts["dpi"])
+    plt.close(fig)
+    return path
+
+
+def draw_timeseries(fig, axes, series: dict[str, dict], labels: dict[str, str], opts: dict,
+                    legend: bool = True) -> None:
+    """Draw ``series`` (see plot_timeseries) on ``axes``: one axes if
+    opts["overlay"], else one per run.  legend=False leaves the legend out
+    (the lines still carry their labels; analytic curves have gid ANALYTIC)."""
+    runs = list(series)
     units = {"Msun": r"M$_\odot$"}.get(opts["mass_units"], opts["mass_units"])
+
+    def final(m):  # last finite value of m, for <final> in a label
+        m = m[np.isfinite(m)]
+        return "" if m.size == 0 else f"${_power(float(f'{m[-1]:.2g}'))}$ {units}"
     styles = {q: quantity_style(q, opts["T_cold"], opts["s_min"]) for q in opts["quantities"]}
+    sep = opts.get("label_sep", ": ")  # between a run's name and the quantity in the legend
+    for style in styles.values():  # <sep> in a label: the same separator
+        style["label"] = style["label"].replace("<sep>", sep)
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     names = opts["quantities"]
     by_run = opts["overlay"] and len(runs) > 1  # colour tells runs apart
@@ -247,41 +273,70 @@ def plot_timeseries(series: dict[str, dict], labels: dict[str, str], opts: dict,
                     continue  # drawn with another run of the same injection
                 style = styles[q]
                 group = ", ".join(labels.get(r, r) for r in analytic_for[run])
-                ax.plot(data["time_" + q], data[q], linestyle=style["linestyle"],
+                label = style["label"].replace("<final>", final(data[q]))
+                ax.plot(data["time_" + q], data[q], linestyle=style["linestyle"], gid=ANALYTIC,
                         color=(style["color"] or "k") if shared else colors[n % len(colors)],
                         marker=style["marker"], markersize=style["markersize"],
-                        label=style["label"] if shared else f"{group}: {style['label']}")
+                        label=label if shared else f"{group}{sep}{label}")
                 continue
             t = data["time_" + ANALYTIC] if q == ANALYTIC else data["time"]
             m = data[q]
             if opts["logy"]:  # e.g. no cold gas yet at t = 0: leave those points out
                 m = np.where(m > 0, m, np.nan)
             style = styles[q]
-            label = (f"{labels.get(run, run)}: {style['label']}" if by_run else style["label"])
+            label = (f"{labels.get(run, run)}{sep}{style['label']}" if by_run else style["label"])
             factor = data.get("factors", {}).get(q)
             label = label.replace("<factor>", "" if factor is None
                                   else rf" $\times$ {_power_text(factor)}")
+            label = label.replace("<final>", final(data[q]))
             color = (colors[n % len(colors)] if by_run
                      else style["color"] or colors[k % len(colors)])
-            ax.plot(t, m, linestyle=style["linestyle"], color=color, marker=style["marker"],
+            ax.plot(t, m, linestyle=style["linestyle"], color=color, marker=style["marker"], gid=q,
                     markersize=style["markersize"], label=label)
         if opts["logy"]:
             ax.set_yscale("log")
-        ax.set_ylabel(f"M [{units}]")
+        if opts.get("ylim"):  # (low, high); None leaves that end automatic
+            ax.set_ylim(*opts["ylim"])
+        ax.set_ylabel((opts.get("ylabel") or "M [<units>]").replace("<units>", units))
         ax.grid(alpha=0.3)
-        ax.legend(fontsize="small")
         if not opts["overlay"] or len(runs) == 1:
             ax.set_title(labels.get(run, run))
+    for ax in axes if legend else []:  # analytic curves first, then the runs in order
+        ax.legend(handles=legend_handles(ax), fontsize="small")
+    if opts.get("title"):
+        title = opts["title"].replace("<T_cold>", _power(opts["T_cold"]))  # LaTeX, inside $...$
+        if opts["overlay"] and len(runs) == 1:
+            axes[0].set_title(f"{title}, {labels.get(runs[0], runs[0])}")
+        else:
+            fig.suptitle(title) if not opts["overlay"] else axes[0].set_title(title)
     axes[-1].set_xlabel(f"t [{opts['time_units']}]")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=opts["dpi"])
-    plt.close(fig)
-    return path
+    note = opts.get("note")
+    if note and note.get("text"):  # in the first panel
+        draw_note(axes[0], note, note["text"].replace("<T_cold>", _power(opts["T_cold"])))
+
+
+def draw_note(ax, note: dict | None, text: str | None = None) -> None:
+    """note["text"] (or text, with placeholders already filled) inside ax, at
+    note x, y in axes coordinates, with note ha, va, ma, color, fontsize."""
+    text = text if text is not None else (note or {}).get("text")
+    if not note or not text:
+        return
+    ax.text(note.get("x", 0.97), note.get("y", 0.95), text, transform=ax.transAxes,
+            ha=note.get("ha", "right"), va=note.get("va", "top"),
+            multialignment=note.get("ma"), color=note.get("color"),
+            fontsize=note.get("fontsize"))
+
+
+def legend_handles(ax) -> list:
+    """The labelled lines of ax, analytic curves first, then in drawing order."""
+    handles = sorted(ax.get_lines(), key=lambda h: h.get_gid() != ANALYTIC)
+    return [h for h in handles if not h.get_label().startswith("_")]
 
 
 # ── Command line ─────────────────────────────────────────────────────────
 
-def main(argv=None):
+def parse_args(argv=None) -> tuple[argparse.ArgumentParser, argparse.Namespace, list[str]]:
+    """(parser, args, runs) from the command line, defaults from config.TIMESERIES."""
     missing = [n for n in ("TIMESERIES", "timeseries_var") if not hasattr(config, n)]
     if missing:
         raise SystemExit(f"main.py timeseries: config.py has no {', '.join(missing)} "
@@ -306,6 +361,29 @@ def main(argv=None):
     parser.add_argument("--match-at", type=float, default=ts.get("match_at", 1.0),
                         help="time of the match, in --time-units "
                              f"(default: {ts.get('match_at', 1.0)})")
+    parser.add_argument("--title", default=ts.get("title"),
+                        help="figure title, <T_cold> replaced by --T-cold (LaTeX, put it "
+                             "inside $...$); '' = none "
+                             f"(default: {ts.get('title')!r})")
+    parser.add_argument("--note", default=(ts.get("note") or {}).get("text"),
+                        help="text inside the (first) panel at TIMESERIES['note'] x, y; "
+                             "<T_cold> replaced by --T-cold (LaTeX, inside $...$); '' = none "
+                             f"(default: {(ts.get('note') or {}).get('text')!r})")
+    parser.add_argument("--ylim", nargs=2, default=ts.get("ylim"),
+                        type=lambda v: None if v.lower() == "none" else float(v),
+                        help="mass axis limits, in --mass-units; none = automatic "
+                             f"(default: {ts.get('ylim')})")
+    parser.add_argument("--ylabel", default=ts.get("ylabel"),
+                        help="mass axis label, <units> replaced by the mass units "
+                             f"(default: {ts.get('ylabel') or 'M [<units>]'!r})")
+    parser.add_argument("--label-sep", default=ts.get("label_sep", ": "),
+                        type=lambda v: v.replace("\\n", "\n"),
+                        help="legend text between a run's name and the quantity, "
+                             "\\n = new line (default: %(default)r)")
+    parser.add_argument("--mdot", type=lambda v: None if v.lower() == "none" else float(v), default=ts.get("mdot"),
+                        help="constant injection rate for `analytic`, in Msun/yr "
+                             "(analytic = mdot t); 'none' or unset = the athinput's "
+                             f"Mdot0 exp(-t/dt_mdot) (default: {ts.get('mdot')})")
     parser.add_argument("--overlay", action=argparse.BooleanOptionalAction,
                         default=ts["overlay"],
                         help="all runs on one axes; --no-overlay: one panel per run "
@@ -341,6 +419,20 @@ def main(argv=None):
                              f"(default: config.N_WORKERS = {n_workers()})")
     args = parser.parse_args(argv)
     runs = args.runs or ([args.run] if args.run else runs_default)
+    return parser, args, runs
+
+
+def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[str, dict]:
+    """
+    {run: {"time": t, <quantity>: mass, ...}} in args' units, ready for
+    plot_timeseries: cached values, frames not in the cache reduced in
+    parallel (and cached), analytic curves, matching and entrained mass.
+    error(message) reports a bad run or frame selection (default: SystemExit).
+    """
+    def error(message, _error=error):
+        if _error is not None:
+            _error(message)
+        raise SystemExit(message)
     wanted_cli = parse_frames(args.frames)
 
     # Open every run and check its units before reading any frame.
@@ -349,7 +441,7 @@ def main(argv=None):
         try:
             settings = config.resolve(run)
         except RuntimeError as err:
-            parser.error(str(err))
+            error(str(err))
         sim = SimulationData(settings["athinput"], settings["data"],
                              outputs=settings["outputs"], basename=settings.get("basename"))
         wanted = wanted_cli
@@ -357,12 +449,12 @@ def main(argv=None):
             wanted = set(settings["frames"])
         frames[run] = [f for f in sim.frames if wanted is None or f.number in wanted]
         if not frames[run]:
-            parser.error(f"{run}: no frames selected; run has frames {sim.frame_numbers}")
+            error(f"{run}: no frames selected; run has frames {sim.frame_numbers}")
         try:
             unit_factor(sim.params, "mass", args.mass_units)
             unit_factor(sim.params, "time", args.time_units)
         except ValueError as err:
-            parser.error(f"{run}: {err}")
+            error(f"{run}: {err}")
         sims[run] = sim
         caches[run] = cache_path(settings["out"], args.T_cold, args.s_min)
         cached[run] = {} if args.recompute else read_cache(caches[run])
@@ -407,14 +499,17 @@ def main(argv=None):
         for q in args.quantities:
             if q == ANALYTIC:
                 t_fine = np.linspace(0.0, t.max(), 400)
-                m = analytic_mass(params, t_fine)
+                m = analytic_mass(params, t_fine, args.mdot)
                 if m is None:
                     print(f"{run}: no Mdot0/dt_mdot in <problem>, {q} left out")
                 else:
                     data[q], data["time_" + q] = m * mf, t_fine * tf
-                    problem = params["problem"]  # same physical Mdot(t) <=> same curve
-                    data["analytic_key"] = (float(problem["Mdot0"]),
-                                            round(float(problem["dt_mdot"]) * tf, 6))
+                    if args.mdot is not None:  # same physical Mdot(t) <=> same curve
+                        data["analytic_key"] = (args.mdot, None)
+                    else:
+                        problem = params["problem"]
+                        data["analytic_key"] = (float(problem["Mdot0"]),
+                                                round(float(problem["dt_mdot"]) * tf, 6))
                 continue
             if q == ENTRAINED:  # computed after the match below, from the matched cold mass
                 continue
@@ -428,7 +523,7 @@ def main(argv=None):
             data["cold"] = np.array([cached[run][n][1]["cold"] for n in numbers]) * mf
         if args.match:
             if ANALYTIC not in data:  # the match needs the curve even if not plotted
-                m = analytic_mass(params, np.linspace(0.0, t.max(), 400))
+                m = analytic_mass(params, np.linspace(0.0, t.max(), 400), args.mdot)
                 if m is not None:
                     data["time_" + ANALYTIC] = np.linspace(0.0, t.max(), 400) * tf
                     data[ANALYTIC] = m * mf
@@ -442,7 +537,7 @@ def main(argv=None):
                       f"{args.time_units}")
             data["factors"] = factors
         if want_entrained:  # (matched) cold - injected, at the frame times
-            injected = analytic_mass(params, t)
+            injected = analytic_mass(params, t, args.mdot)
             if injected is None:
                 print(f"{run}: no Mdot0/dt_mdot in <problem>, {ENTRAINED} left out")
             else:
@@ -454,12 +549,23 @@ def main(argv=None):
         if ANALYTIC not in args.quantities:
             data.pop(ANALYTIC, None)
         series[run] = data
+    return series
 
-    outdir = Path(args.outdir) if args.outdir else config.resolve(runs[0])["out"] / "timeseries"
+
+def plot_options(args: argparse.Namespace) -> dict:
+    """The opts of plot_timeseries / draw_timeseries from parsed arguments."""
     opts = {k: getattr(args, k) for k in
-            ("quantities", "overlay", "T_cold", "s_min", "mass_units",
-             "time_units", "logy", "figsize", "dpi")}
-    path = plot_timeseries(series, ts.get("labels") or {}, opts,
+            ("quantities", "overlay", "title", "ylabel", "ylim", "label_sep", "T_cold", "s_min",
+             "mass_units", "time_units", "logy", "figsize", "dpi")}
+    opts["note"] = {**(config.TIMESERIES.get("note") or {}), "text": args.note}
+    return opts
+
+
+def main(argv=None):
+    parser, args, runs = parse_args(argv)
+    series = load_series(args, runs, parser.error)
+    outdir = Path(args.outdir) if args.outdir else config.resolve(runs[0])["out"] / "timeseries"
+    path = plot_timeseries(series, config.TIMESERIES.get("labels") or {}, plot_options(args),
                            outdir / f"{args.name}.{args.format}")
     print(f"saved {path}")
 

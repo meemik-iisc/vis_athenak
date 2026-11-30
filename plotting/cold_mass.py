@@ -46,7 +46,7 @@ else:  # run from the repo root
 
 from .quantities import get  # noqa: E402
 from .slice2d import apply_fonts, n_workers, parse_frames, unit_factor  # noqa: E402
-from .timeseries import _power, _tag  # noqa: E402
+from .timeseries import _power, _tag, draw_note  # noqa: E402
 
 LINESTYLES = ["-", "--", ":", "-."]
 
@@ -123,6 +123,27 @@ def plot_cold_mass(series: dict[str, list[dict]], labels: dict[str, str], opts: 
     """
     apply_fonts()
     fig, ax = plt.subplots(figsize=opts["figsize"], layout="constrained")
+    draw_cold_mass(ax, series, labels, opts)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=opts["dpi"])
+    plt.close(fig)
+    return path
+
+
+def plot_title(title: str, series: dict[str, list[dict]], opts: dict) -> str:
+    """title with <time> = the latest frame time plotted, <T_cold> (LaTeX, for
+    inside $...$) and
+    <bin_width> (with the length units) filled in."""
+    t = max(d["time"] for frames in series.values() for d in frames)
+    width = (f"{opts['bin_width']:g} {opts['length_units']}" if opts["bin_width"]
+             else "cell")
+    return (title.replace("<time>", f"{t:.{opts['time_decimals']}f} {opts['time_units']}")
+            .replace("<T_cold>", _power(opts["T_cold"])).replace("<bin_width>", width))
+
+
+def draw_cold_mass(ax, series: dict[str, list[dict]], labels: dict[str, str], opts: dict,
+                   legend: bool = True) -> None:
+    """Draw ``series`` (see plot_cold_mass) on ``ax``; legend=False leaves the legend out."""
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     units = {"Msun": r"M$_\odot$"}.get(opts["mass_units"], opts["mass_units"])
     for n, (run, frames) in enumerate(series.items()):
@@ -145,21 +166,28 @@ def plot_cold_mass(series: dict[str, list[dict]], labels: dict[str, str], opts: 
     if opts["logy"]:
         ax.set_yscale("log")
     ax.set_xlabel(f"x [{opts['length_units']}]")
-    if opts["bin_width"]:  # mass per slab (dM/dx x bin_width); the width goes in the caption
+    if opts.get("ylabel"):
+        ax.set_ylabel(opts["ylabel"].replace("<units>", units))
+    elif opts["bin_width"]:  # mass per slab (dM/dx x bin_width); the width goes in the caption
         ax.set_ylabel(rf"$M_{{\rm cold}}$ [{units}]")
     else:
         ax.set_ylabel(rf"$dM_{{\rm cold}}/dx$ [{units}/{opts['length_units']}]")
+    if opts.get("ylim"):  # (low, high); None leaves that end automatic
+        ax.set_ylim(*opts["ylim"])
+    note = opts.get("note")
+    if note and note.get("text"):  # text in axes coordinates, e.g. the time
+        draw_note(ax, note, plot_title(note["text"], series, opts))
+    if opts.get("title"):
+        ax.set_title(plot_title(opts["title"], series, opts))
     ax.grid(alpha=0.3)
-    ax.legend(fontsize=opts["legend_fontsize"], loc=opts["legend_loc"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=opts["dpi"])
-    plt.close(fig)
-    return path
+    if legend:
+        ax.legend(fontsize=opts["legend_fontsize"], loc=opts["legend_loc"])
 
 
 # ── Command line ─────────────────────────────────────────────────────────
 
-def main(argv=None):
+def parse_args(argv=None) -> tuple[argparse.ArgumentParser, argparse.Namespace, list[str]]:
+    """(parser, args, runs) from the command line, defaults from config.COLD_MASS."""
     if not hasattr(config, "COLD_MASS"):
         raise SystemExit("main.py cold_mass: config.py has no COLD_MASS")
     cm, plot = config.COLD_MASS, config.PLOT
@@ -186,6 +214,20 @@ def main(argv=None):
                         help=f"g or Msun (default: {cm['mass_units']})")
     parser.add_argument("--time-units", default=plot["time_units"],
                         help=f"time in the legend (default: {plot['time_units']})")
+    parser.add_argument("--title", default=cm.get("title"),
+                        help="plot title; <time> = the latest frame time, <T_cold>, "
+                             f"<bin_width>; '' = none (default: {cm.get('title')!r})")
+    parser.add_argument("--ylabel", default=cm.get("ylabel"),
+                        help="mass axis label, <units> replaced by the mass units "
+                             "(default: M_cold [<units>], or dM_cold/dx without bins)")
+    parser.add_argument("--note", default=(cm.get("note") or {}).get("text"),
+                        help="text inside the panel at COLD_MASS['note'] x, y; <time>, "
+                             "<T_cold>, <bin_width> as in --title; '' = none "
+                             f"(default: {(cm.get('note') or {}).get('text')!r})")
+    parser.add_argument("--ylim", nargs=2, default=cm.get("ylim"),
+                        type=lambda v: None if v.lower() == "none" else float(v),
+                        help="mass axis limits, in --mass-units; none = automatic "
+                             f"(default: {cm.get('ylim')})")
     parser.add_argument("--logy", action=argparse.BooleanOptionalAction, default=cm["logy"],
                         help=f"logarithmic mass axis (default: {cm['logy']})")
     parser.add_argument("--name", default=cm["name"],
@@ -204,6 +246,21 @@ def main(argv=None):
                              f"(default: config.N_WORKERS = {n_workers()})")
     args = parser.parse_args(argv)
     runs = args.runs or ([args.run] if args.run else runs_default)
+    return parser, args, runs
+
+
+def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[str, list[dict]]:
+    """
+    {run: [{"time", "edges", "mass"}, ...]} (one dict per frame, in args'
+    units), ready for plot_cold_mass: cached values, frames not in the cache
+    reduced in parallel (and cached), rebinned to args.bin_width.
+    error(message) reports a bad frame selection or unit (default: SystemExit).
+    """
+    def error(message, _error=error):
+        if _error is not None:
+            _error(message)
+        raise SystemExit(message)
+    cm = config.COLD_MASS
     wanted_cli = parse_frames(args.frames) if args.frames else (
         set(cm["frames"]) if cm.get("frames") is not None else None)
 
@@ -217,13 +274,13 @@ def main(argv=None):
             wanted = set(settings["frames"])
         frames[run] = [f for f in sim.frames if wanted is None or f.number in wanted]
         if not frames[run]:
-            parser.error(f"{run}: no frames selected; run has frames {sim.frame_numbers}")
+            error(f"{run}: no frames selected; run has frames {sim.frame_numbers}")
         try:
             for dim, unit in (("length", args.length_units), ("mass", args.mass_units),
                               ("time", args.time_units)):
                 unit_factor(sim.params, dim, unit)
         except ValueError as err:
-            parser.error(f"{run}: {err}")
+            error(f"{run}: {err}")
         sims[run] = sim
         caches[run] = cache_path(settings["out"], args.T_cold)
         cached[run] = {} if args.recompute else read_cache(caches[run])
@@ -270,15 +327,27 @@ def main(argv=None):
             if args.bin_width:
                 edges, mass = rebin(edges, mass, args.bin_width)
             series[run].append(dict(time=time * tf, edges=edges, mass=mass))
+    return series
 
-    outdir = Path(args.outdir) if args.outdir else config.resolve(runs[0])["out"] / "cold_mass"
+
+def plot_options(args: argparse.Namespace) -> dict:
+    """The opts of plot_cold_mass / draw_cold_mass from parsed arguments."""
+    cm, plot = config.COLD_MASS, config.PLOT
     opts = {k: getattr(args, k) for k in
-            ("T_cold", "bin_width", "length_units", "mass_units", "time_units",
+            ("T_cold", "bin_width", "length_units", "mass_units", "time_units", "title", "ylabel", "ylim",
              "logy", "figsize", "dpi")}
     opts["time_decimals"] = plot.get("time_decimals", 1)
+    opts["note"] = {**(cm.get("note") or {}), "text": args.note}
     opts["legend_fontsize"] = cm.get("legend_fontsize", "medium")
     opts["legend_loc"] = cm.get("legend_loc", "best")
-    path = plot_cold_mass(series, cm.get("labels") or {}, opts,
+    return opts
+
+
+def main(argv=None):
+    parser, args, runs = parse_args(argv)
+    series = load_series(args, runs, parser.error)
+    outdir = Path(args.outdir) if args.outdir else config.resolve(runs[0])["out"] / "cold_mass"
+    path = plot_cold_mass(series, config.COLD_MASS.get("labels") or {}, plot_options(args),
                           outdir / f"{args.name}.{args.format}")
     print(f"saved {path}")
 

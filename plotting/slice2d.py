@@ -130,10 +130,16 @@ def frame_plane(frame, params: dict, opts: dict, axis: str | None = None
 def slice_variable(plane: Plane, var: dict, params: dict, opts: dict):
     """
     (x, y, data) of ``var`` on ``plane`` in its units, with x and y in
-    opts["length_units"].  Derived quantities are computed on the slice only.
+    opts["length_units"].  Derived quantities are computed on the slice only;
+    on a `plotting.projection.ProjectedPlane`, in 3D and then projected
+    (weighted by var["projection"] if set, else by the plane's weights).
     """
     length = unit_factor(params, "length", opts["length_units"])
-    data = get(plane, var["quantity"], params, units=var["units"])
+    if hasattr(plane, "project"):
+        data = plane.project(var["quantity"], params, units=var["units"],
+                             weighting=var.get("projection"))
+    else:
+        data = get(plane, var["quantity"], params, units=var["units"])
     h, v = plane.in_plane
     x = plane.x if is_angular(plane.coordinates, h) else plane.x * length
     y = plane.y if is_angular(plane.coordinates, v) else plane.y * length

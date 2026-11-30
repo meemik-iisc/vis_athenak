@@ -40,6 +40,7 @@ else:  # run from the repo root
 
 M_H_CGS = 1.6735575e-24  # g, hydrogen atom
 LINE_PREFIX = "line_"    # line_<name>: emissivity of a table line or sum
+COLD_PREFIX = "cold_dens_"  # cold_dens_<T_K>: rho where T < T_K kelvin, else 0
 
 # Dimension of the raw variables (AthenaK, then Athena++ names); any other
 # variable is dimensionless.
@@ -187,6 +188,25 @@ def line_emissivity(frame, params, line: str):
     return eps / u.emissivity_cgs
 
 
+def cold_density(frame, params, T_cold: float):
+    """rho where T < ``T_cold`` (K), else 0, code units: the cold gas density
+    (its line-of-sight mean is the cold column density / path length)."""
+    u = Units.from_params(params)
+    rho = np.asarray(_raw(frame, "dens"), dtype=float)
+    cold = np.asarray(temp(frame, params), dtype=float) * u.temperature_cgs < T_cold
+    return np.where(cold, rho, 0.0)
+
+
+def _cold_threshold(name: str) -> float | None:
+    """T_cold in K of 'cold_dens_2e4' (2e4); None for any other name."""
+    if not name.startswith(COLD_PREFIX):
+        return None
+    try:
+        return float(name[len(COLD_PREFIX):])
+    except ValueError:
+        return None
+
+
 def _line_name(name: str) -> str | None:
     """'Ha' for 'line_Ha'; None for any other name."""
     return name[len(LINE_PREFIX):] if name.startswith(LINE_PREFIX) else None
@@ -216,12 +236,14 @@ def available(frame) -> list[str]:
     stored = list(frame.fields)
     aliased = [a for a in ALIASES if a not in stored and ALIASES[a] in stored]
     aliased += [f"s_{int(n[1:]):02d}" for n in stored if re.fullmatch(r"r\d+", n)]
-    return [*stored, *aliased, *DERIVED, LINE_PREFIX + "<name>"]
+    return [*stored, *aliased, *DERIVED, LINE_PREFIX + "<name>", COLD_PREFIX + "<T_K>"]
 
 
 def has_quantity(frame, name: str) -> bool:
     """Whether ``name`` can be computed for ``frame``; the emission table is
     read only for a ``line_<name>`` quantity."""
+    if _cold_threshold(name) is not None:
+        return True
     line = _line_name(name)
     if line is None:
         return name in available(frame)
@@ -234,6 +256,8 @@ def dimension(name: str) -> str:
         return DERIVED[name][0]
     if _line_name(name) is not None:
         return "emissivity"
+    if _cold_threshold(name) is not None:
+        return "density"
     return RAW_DIMENSIONS.get(name.split("/")[-1], "dimensionless")
 
 
@@ -246,6 +270,8 @@ def get(frame, name: str, params: dict, units: str = "code") -> np.ndarray:
         data = np.asarray(DERIVED[name][1](frame, params))
     elif _line_name(name) is not None:
         data = line_emissivity(frame, params, _line_name(name))
+    elif _cold_threshold(name) is not None:
+        data = cold_density(frame, params, _cold_threshold(name))
     else:
         raise KeyError(f"unknown quantity {name!r}; available: {available(frame)}")
     if units != "code":

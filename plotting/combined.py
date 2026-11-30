@@ -25,6 +25,20 @@ runs.  Each run is sliced normal to its ``axis`` in config.SIMULATIONS if it
 has one, else to --axis (e.g. a cylindrical R-z plane next to a 2D Cartesian
 x-y run).  Images go to ``<outdir>/<name>.<axis>.<NNNNN>.<format>``, outdir
 defaulting to ``combined/`` in the plot folder of the layout's first run.
+
+With --projection (COMBINED["projection"]) every panel is a projection along
+the slice normal instead of a slice (`plotting.projection`): each quantity is
+computed on the whole 3D frame, then averaged along the line of sight,
+volume-weighted ("mean", e.g. mean density) or density-weighted ("mass"),
+per quantity as set in COMBINED["projection"]["weights"].  Images are named
+``<name>_proj.<axis>.<NNNNN>.<format>``, the variables restyled by
+COMBINED["projection"]["styles"] over COMBINED["styles"], and the maps cached
+per run and frame in ``<run out>/combined/cache/proj_<axis>.<NNNNN>.npz``
+(--recompute ignores the cache).
+
+A variable with a ``projection`` weighting in config.PLOT_VARS (e.g.
+"cold_column": the cold gas column density, ``projection="column"``) is
+projected in any figure, so one panel can be a projection among slices.
 """
 
 from __future__ import annotations
@@ -46,6 +60,7 @@ else:  # run from the repo root
     import config
     from simulation_data import SimulationData
 
+from .projection import WEIGHTS, ProjectedPlane  # noqa: E402
 from .quantities import available, has_quantity, dimension  # noqa: E402
 from .slice2d import (  # noqa: E402
     apply_fonts, frame_plane, n_workers, non_negative_int, parse_frames, slice_variable, time_title,
@@ -212,9 +227,19 @@ def plot_combined(layout, frames: dict, params: dict, number: int, opts) -> Path
     split_cells = [cell for cell in cells if is_split(cell[3])]
     settings = {name: style(name) for _, _, _, name in plain}
     axes_of = opts.get("run_axes", {})
-    planes = {run: frame_plane(frames[run], params[run], opts, axes_of.get(run))
+    planes = {run: make_plane(frames[run], params[run], opts, axes_of.get(run), run)
               for run in frames}
-    slices = {(r, c): slice_variable(planes[run], settings[name], params[run], opts)
+    # Variables with a "projection" weighting (PLOT_VARS) are projected even in a
+    # figure of slices; the slice geometry is the same.
+    proj_planes = {run: planes[run] if hasattr(planes[run], "project")
+                   else projected_plane(frames[run], opts, axes_of.get(run), run)
+                   for run in {run for _, _, run, name in plain
+                               if settings[name].get("projection")}}
+
+    def panel_plane(run, name):
+        return proj_planes[run] if settings[name].get("projection") else planes[run]
+
+    slices = {(r, c): slice_variable(panel_plane(run, name), settings[name], params[run], opts)
               for r, c, run, name in plain}
     limits = {name: shared_limits([slices[r, c][2] for r, c, _, n in plain if n == name],
                                   var)
@@ -323,7 +348,7 @@ def plot_combined(layout, frames: dict, params: dict, number: int, opts) -> Path
                                   axis=axes_of.get(run, opts["axis"]),
                                   length_units=opts["length_units"],
                                   coordinates=frames[run].coordinates,
-                                  in_plane=planes[run].in_plane)
+                                  in_plane=panel_plane(run, name).in_plane)
         finish_panel(r, c, ax)
         if own_bars:
             side_bars.append((ax, meshes[r, c], var["label"], own_side, (0.0, 1.0),
@@ -583,6 +608,23 @@ def set_bar_ticks(cbar, axis, mesh, ticks) -> None:
         log_ticks(axis, mesh.norm.vmin, mesh.norm.vmax)
 
 
+def make_plane(frame, params: dict, opts: dict, axis: str | None, run: str):
+    """The slice of ``frame`` (`frame_plane`), or its projection with opts["projection"]."""
+    if not opts.get("projection"):
+        return frame_plane(frame, params, opts, axis)
+    return projected_plane(frame, opts, axis, run)
+
+
+def projected_plane(frame, opts: dict, axis: str | None, run: str) -> ProjectedPlane:
+    """``frame`` projected along ``axis`` (default opts["axis"]), weighted per
+    opts["projection"] (or "mass" without it), cached in opts["proj_cache"][run]."""
+    proj = opts.get("projection") or {}
+    return ProjectedPlane(frame, axis or opts["axis"], weights=proj.get("weights"),
+                          default=proj.get("default", "mass"),
+                          cache_dir=(opts.get("proj_cache") or {}).get(run),
+                          recompute=opts.get("recompute", False))
+
+
 def _plot_combined_star(job):
     return plot_combined(*job)
 
@@ -667,6 +709,22 @@ def main(argv=None):
     parser.add_argument("--panel-size", type=float, nargs=2, default=plot["panel_size"])
     parser.add_argument("--dpi", type=int, default=plot["dpi"])
     parser.add_argument("--format", default=plot["format"])
+    projection = combined.get("projection") or {}
+    parser.add_argument("--projection", action=argparse.BooleanOptionalAction,
+                        default=bool(projection.get("enabled", False)),
+                        help="project along the slice normal instead of slicing "
+                             "(mass- or volume-weighted, per COMBINED['projection'] weights) "
+                             f"(default: {bool(projection.get('enabled', False))})")
+    parser.add_argument("--proj-default", choices=WEIGHTS,
+                        default=projection.get("default", "mass"),
+                        help="weighting of quantities not in COMBINED['projection']['weights'] "
+                             f"(default: {projection.get('default', 'mass')})")
+    parser.add_argument("--proj-cache", action=argparse.BooleanOptionalAction,
+                        default=projection.get("cache", True),
+                        help="keep the projected maps in <run out>/combined/cache/ "
+                             f"(default: {projection.get('cache', True)})")
+    parser.add_argument("--recompute", action="store_true",
+                        help="with --projection: ignore cached maps and project again")
     parser.add_argument("-w", "--workers", "-c", "--cores", dest="workers", type=int,
                         default=n_workers(),
                         help="parallel worker processes, 1 = serial "
@@ -721,6 +779,14 @@ def main(argv=None):
         parser.error("no frames selected that every run has; frames: "
                      + ", ".join(f"{n}: {s.frame_numbers}" for n, s in sims.items()))
 
+    projected_vars = sorted({v for row in layout for c in row if c is not None
+                             for v in cell_variables(c[1])
+                             if config.plot_var(v).get("projection")})
+    for v in projected_vars:
+        if config.plot_var(v)["projection"] not in WEIGHTS:
+            parser.error(f"PLOT_VARS[{v!r}]['projection'] must be one of {WEIGHTS}")
+    any_projected = args.projection or bool(projected_vars)
+
     by_number = {name: {f.number: f for f in s.frames} for name, s in sims.items()}
     for name, sim in sims.items():
         frame = by_number[name][numbers[0]]
@@ -736,7 +802,13 @@ def main(argv=None):
             unit_factor(sim.params, "time", args.time_units)
             for v in variables:
                 var = config.plot_var(v)
-                unit_factor(sim.params, dimension(var["quantity"]), var["units"])
+                dim = dimension(var["quantity"])
+                if var.get("projection") == "column":
+                    if dim != "density":
+                        raise ValueError(f"{v}: a column projection needs a density "
+                                         f"quantity, {var['quantity']!r} is a {dim}")
+                    dim = "column"
+                unit_factor(sim.params, dim, var["units"])
         except ValueError as err:
             parser.error(f"run {name}: {err}")
 
@@ -746,6 +818,23 @@ def main(argv=None):
              "format", "name", "colorbars", "cbar_length", "cbar_room", "xlim", "ylim", "sharex",
              "hspace", "title", "title_text", "panel_letters")}
     opts["styles"] = combined.get("styles") or {}
+    if args.projection:
+        weights = projection.get("weights") or {}
+        bad = {q: w for q, w in weights.items() if w not in WEIGHTS}
+        if bad:
+            parser.error(f"COMBINED['projection']['weights']: {bad}; use one of {WEIGHTS}")
+        opts["projection"] = dict(weights=weights, default=args.proj_default)
+        for var, extra in (projection.get("styles") or {}).items():
+            opts["styles"] = {**opts["styles"],
+                              var: {**opts["styles"].get(var, {}), **extra}}
+        opts["name"] = f"{args.name}_proj"
+    if any_projected:
+        opts["recompute"] = args.recompute
+        if args.proj_cache:
+            opts["proj_cache"] = {name: resolved[name]["out"] / "combined" / "cache"
+                                  for name in runs}
+    elif args.recompute:
+        parser.error("--recompute only applies with --projection or projected variables")
     if has_split:
         sp = config.SPLIT
         opts["split"] = dict(cut=sp["cut"], at=sp["at"], mirror=sp["mirror"],
@@ -757,7 +846,9 @@ def main(argv=None):
     jobs = [(layout, {name: by_number[name][n] for name in runs}, params, n, opts)
             for n in numbers]
     shape = f"{len(layout)}x{len(layout[0])}"
-    print(f"plotting a {shape} layout of {runs} for {len(numbers)} frames -> {opts['outdir']}")
+    kind = "projected " if args.projection else ""
+    print(f"plotting a {shape} {kind}layout of {runs} for {len(numbers)} frames "
+          f"-> {opts['outdir']}")
 
     written = []
     if args.workers > 1 and len(jobs) > 1:
@@ -773,7 +864,7 @@ def main(argv=None):
     if args.video:
         from .video import make_video
         # Only this run's images, not leftovers of other frames in the folder.
-        out = make_video(written, Path(opts["outdir"]) / f"{args.name}.{args.axis}.mp4",
+        out = make_video(written, Path(opts["outdir"]) / f"{opts['name']}.{args.axis}.mp4",
                          fps=args.fps, max_size=args.max_size or None)
         print(f"video: {out}")
         if not (config.MAIN["save_png"] if args.save_png is None else args.save_png):

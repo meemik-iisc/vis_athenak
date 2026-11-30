@@ -255,12 +255,18 @@ def draw_slice(ax, x, y, data, cmap="viridis", norm=None, vmin=None, vmax=None,
 
 
 def signed_sci_label(value: float, _pos=None) -> str:
-    """0 -> '0', -1e3 -> '$-10^{3}$', 5e-4 -> '$5\\times10^{-4}$' (log/symlog ticks)."""
+    """
+    0 -> '0', -1e3 -> '$-10^{3}$', 5e-4 -> '$5\\times10^{-4}$', and a power of ten
+    with a one-decimal exponent as such: 10**5.5 -> '$10^{5.5}$' (log/symlog ticks).
+    """
     if value == 0:
         return "0"
     sign = "-" if value < 0 else ""
     v = abs(value)
-    exponent = int(np.floor(np.log10(v) + 1e-9))
+    log = np.log10(v)
+    if abs(log - round(log, 1)) < 1e-6 and abs(log - round(log)) > 1e-6:
+        return f"${sign}10^{{{round(log, 1):g}}}$"
+    exponent = int(np.floor(log + 1e-9))
     mantissa = round(v / 10.0**exponent, 6)
     if mantissa == 1:
         return f"${sign}10^{{{exponent}}}$"
