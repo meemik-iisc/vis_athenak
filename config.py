@@ -33,13 +33,13 @@ else:            # run from the repo root
 # command line, e.g. --no-make-slices or --save-png.
 MAIN = dict(
     make_slices=False,    # one image per frame and variable in PLOT_ORDER
-    make_combined=False,  # one image per frame of COMBINED["layout"]
+    make_combined=True,  # one image per frame of COMBINED["layout"]
     make_split=False,     # True: the split figure (SPLIT) instead of the combined one and its video
-    make_video=False,     # a video of the combined images
+    make_video=True,     # a video of the combined images
     save_png=False,       # False: no slices, and the combined images are deleted once in the video
-    make_timeseries=True,  # gas masses vs time of TIMESERIES["runs"]
-    make_cold_mass=True,   # cold gas mass in x slabs vs x of COLD_MASS["runs"]
-    make_mass_panels=True,  # cold mass vs time above cold mass vs x, one figure (MASS_PANELS)
+    make_timeseries=False,  # gas masses vs time of TIMESERIES["runs"]
+    make_cold_mass=False,   # cold gas mass in x slabs vs x of COLD_MASS["runs"]
+    make_mass_panels=False,  # cold mass vs time above cold mass vs x, one figure (MASS_PANELS)
 )
 
 # Parallel worker processes for plotting frames (slices and combined figures);
@@ -47,7 +47,7 @@ MAIN = dict(
 # lower this for large runs.  -w/--workers overrides it for one run.
 N_WORKERS = 4
 
-RUN = "ucgm_v200"  # default simulation
+RUN = "tcgm_v1000_turb"  # default simulation
 
 SIMULATIONS = {
     "ucgm_v200": dict(
@@ -77,6 +77,14 @@ SIMULATIONS = {
                 frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
                 
             ),
+    "tcgm_v1000_turb": dict(
+                athinput="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v1000_turb/tcgm_v1000_turb.athinput",          # relative to $ATHINPUT_DIR
+                data="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v1000_turb",       # relative to $DATA_DIR
+                out="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v1000_turb/plots",  # relative to $DATA_DIR
+                outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
+                # frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
+                frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
+                ),
     "ucgm": dict(
             athinput="/home/meemik/Meemik/athenak_MR/inputs/hydro/ucgm_subcycle/ucgm_subcycle.athinput",          # relative to $ATHINPUT_DIR
             data="/data/data_meemik/RunawayBH/sim_data/uCGM/athenak_3d/ucgm",       # relative to $DATA_DIR
