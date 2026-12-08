@@ -101,6 +101,9 @@ def masses(frame, params: dict, T_cold: float, s_min: float) -> dict[str, float]
     return out
 
 
+SAVE_EVERY = 5  # frames between cache writes while reading
+
+
 def _reduce_frame(job) -> tuple[str, int, float, dict[str, float]]:
     """Worker: (run, frame number, time, masses) of one frame, all in code units."""
     run, frame, params, T_cold, s_min = job
@@ -110,19 +113,24 @@ def _reduce_frame(job) -> tuple[str, int, float, dict[str, float]]:
         frame.unload()
 
 
-def analytic_mass(params: dict, t: np.ndarray, mdot: float | None = None) -> np.ndarray | None:
+def analytic_mass(params: dict, t: np.ndarray, mdot: float | None = None,
+                  decay: bool = False) -> np.ndarray | None:
     """Wind mass injected by time t (code units).  With mdot [Msun/yr] given, a
-    constant rate: mdot t.  Else Mdot(t) = Mdot0 exp(-t/tau): Mdot0 tau
-    (1 - exp(-t/tau)), from <problem> Mdot0 [Msun/yr] and dt_mdot = tau
-    [code time]; None if absent."""
+    constant rate: mdot t.  Else the athinput's <problem> Mdot0 [Msun/yr]:
+    constant (Mdot0 t), or with decay and a dt_mdot = tau [code time],
+    Mdot(t) = Mdot0 exp(-t/tau): Mdot0 tau (1 - exp(-t/tau)); None without Mdot0.
+    decay is off by default: AthenaK's turb_tcgm pgen reads dt_mdot but injects
+    a constant Mdot0 (its exponential is commented out)."""
     u = Units.from_params(params)
     to_code = MSUN_CGS / YR_CGS / (u.mass_cgs / u.time_cgs)
     if mdot is not None:
         return mdot * to_code * np.asarray(t, dtype=float)
     problem = params.get("problem", {})
-    if "Mdot0" not in problem or "dt_mdot" not in problem:
+    if "Mdot0" not in problem:
         return None
     mdot0 = float(problem["Mdot0"]) * to_code
+    if not decay or "dt_mdot" not in problem:  # a constant injection rate
+        return mdot0 * np.asarray(t, dtype=float)
     tau = float(problem["dt_mdot"])
     return mdot0 * tau * (1.0 - np.exp(-t / tau))
 
@@ -242,12 +250,16 @@ def draw_timeseries(fig, axes, series: dict[str, dict], labels: dict[str, str], 
         m = m[np.isfinite(m)]
         return "" if m.size == 0 else f"${_power(float(f'{m[-1]:.2g}'))}$ {units}"
     styles = {q: quantity_style(q, opts["T_cold"], opts["s_min"]) for q in opts["quantities"]}
+    for q, text in (opts.get("quantity_labels") or {}).items():  # e.g. {"cold": ""}: run names only
+        if q in styles:
+            styles[q]["label"] = text
     sep = opts.get("label_sep", ": ")  # between a run's name and the quantity in the legend
     for style in styles.values():  # <sep> in a label: the same separator
         style["label"] = style["label"].replace("<sep>", sep)
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     names = opts["quantities"]
     by_run = opts["overlay"] and len(runs) > 1  # colour tells runs apart
+    run_styles = opts.get("run_styles") or {}  # run -> color, linestyle, marker, linewidth
 
     # Overlaid runs with the same injection share one analytic curve, drawn
     # with the run reaching the latest time; {drawing run: runs it stands for}.
@@ -272,12 +284,21 @@ def draw_timeseries(fig, axes, series: dict[str, dict], labels: dict[str, str], 
                 if run not in analytic_for:
                     continue  # drawn with another run of the same injection
                 style = styles[q]
-                group = ", ".join(labels.get(r, r) for r in analytic_for[run])
                 label = style["label"].replace("<final>", final(data[q]))
-                ax.plot(data["time_" + q], data[q], linestyle=style["linestyle"], gid=ANALYTIC,
-                        color=(style["color"] or "k") if shared else colors[n % len(colors)],
-                        marker=style["marker"], markersize=style["markersize"],
-                        label=label if shared else f"{group}{sep}{label}")
+                if shared:
+                    color, linestyle = style["color"] or "k", style["linestyle"]
+                elif run_styles:  # runs have their own colours: injections in greys,
+                    g = list(analytic_for).index(run)  # told apart by dash pattern and Mdot
+                    color = ANALYTIC_GREYS[g % len(ANALYTIC_GREYS)]
+                    linestyle = ANALYTIC_DASHES[g % len(ANALYTIC_DASHES)]
+                    label = f"{injection_text(data['analytic_key'], opts['time_units'])}{sep}{label}"
+                else:
+                    color, linestyle = colors[n % len(colors)], style["linestyle"]
+                    group = ", ".join(labels.get(r, r) for r in analytic_for[run])
+                    label = f"{group}{sep}{label}"
+                ax.plot(data["time_" + q], data[q], linestyle=linestyle, gid=ANALYTIC,
+                        color=color, marker=style["marker"], markersize=style["markersize"],
+                        linewidth=1.2, label=label.strip())
                 continue
             t = data["time_" + ANALYTIC] if q == ANALYTIC else data["time"]
             m = data[q]
@@ -291,8 +312,10 @@ def draw_timeseries(fig, axes, series: dict[str, dict], labels: dict[str, str], 
             label = label.replace("<final>", final(data[q]))
             color = (colors[n % len(colors)] if by_run
                      else style["color"] or colors[k % len(colors)])
-            ax.plot(t, m, linestyle=style["linestyle"], color=color, marker=style["marker"], gid=q,
-                    markersize=style["markersize"], label=label)
+            own = run_styles.get(run, {}) if by_run else {}
+            ax.plot(t, m, linestyle=own.get("linestyle", style["linestyle"]),
+                    color=own.get("color", color), marker=own.get("marker", style["marker"]), gid=q,
+                    markersize=style["markersize"], linewidth=own.get("linewidth"), label=label.strip())
         if opts["logy"]:
             ax.set_yscale("log")
         if opts.get("ylim"):  # (low, high); None leaves that end automatic
@@ -313,6 +336,19 @@ def draw_timeseries(fig, axes, series: dict[str, dict], labels: dict[str, str], 
     note = opts.get("note")
     if note and note.get("text"):  # in the first panel
         draw_note(axes[0], note, note["text"].replace("<T_cold>", _power(opts["T_cold"])))
+
+
+ANALYTIC_GREYS = ["0.2", "0.2", "0.2"]  # injected-mass curves when runs have own colours:
+ANALYTIC_DASHES = [(0, (1, 1.5)), (0, (5, 1.5, 1, 1.5)), (0, (5, 1.5, 1, 1.5, 1, 1.5))]  # thin, patterns no run uses
+
+
+def injection_text(key, time_units: str) -> str:
+    """Legend text of an injection history ``key`` = (Mdot [Msun/yr], tau or None)."""
+    mdot, tau = key
+    if tau is None:
+        return rf"injected, $\dot M$ = {mdot:g} M$_\odot$/yr"
+    return (rf"injected, $\dot M$ = {mdot:g}$\,e^{{-t/{tau:.2g}\,{{\rm {time_units}}}}}$"
+            r" M$_\odot$/yr")
 
 
 def draw_note(ax, note: dict | None, text: str | None = None) -> None:
@@ -383,7 +419,10 @@ def parse_args(argv=None) -> tuple[argparse.ArgumentParser, argparse.Namespace, 
     parser.add_argument("--mdot", type=lambda v: None if v.lower() == "none" else float(v), default=ts.get("mdot"),
                         help="constant injection rate for `analytic`, in Msun/yr "
                              "(analytic = mdot t); 'none' or unset = the athinput's "
-                             f"Mdot0 exp(-t/dt_mdot) (default: {ts.get('mdot')})")
+                             f"Mdot0 (default: {ts.get('mdot')})")
+    parser.add_argument("--mdot-decay", action=argparse.BooleanOptionalAction, default=ts.get("mdot_decay", False),
+                        help="with --mdot none, inject Mdot0 exp(-t/dt_mdot) per the athinput's dt_mdot "
+                             "instead of a constant Mdot0 (turb_tcgm ignores dt_mdot) (default: %(default)s)")
     parser.add_argument("--overlay", action=argparse.BooleanOptionalAction,
                         default=ts["overlay"],
                         help="all runs on one axes; --no-overlay: one panel per run "
@@ -469,12 +508,17 @@ def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[s
     if jobs:
         print(f"reading {len(jobs)} frames with {min(args.workers, len(jobs))} workers")
 
+        done = [0]
+
         def store(result):
             run, number, time, m = result
             cached[run][number] = (time, m)
             print(f"  {run} frame {number:5d}: t = {time:.4g}, "
                   + ", ".join(f"{q} = {m[q]:.4g}" for q in QUANTITIES) + " (code)",
                   flush=True)
+            done[0] += 1
+            if done[0] % SAVE_EVERY == 0:  # also kept if the process is killed
+                write_cache(caches[run], cached[run], args.T_cold, args.s_min)
 
         try:
             if args.workers > 1 and len(jobs) > 1:
@@ -499,9 +543,9 @@ def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[s
         for q in args.quantities:
             if q == ANALYTIC:
                 t_fine = np.linspace(0.0, t.max(), 400)
-                m = analytic_mass(params, t_fine, args.mdot)
+                m = analytic_mass(params, t_fine, args.mdot, args.mdot_decay)
                 if m is None:
-                    print(f"{run}: no Mdot0/dt_mdot in <problem>, {q} left out")
+                    print(f"{run}: no Mdot0 in <problem>, {q} left out")
                 else:
                     data[q], data["time_" + q] = m * mf, t_fine * tf
                     if args.mdot is not None:  # same physical Mdot(t) <=> same curve
@@ -509,7 +553,8 @@ def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[s
                     else:
                         problem = params["problem"]
                         data["analytic_key"] = (float(problem["Mdot0"]),
-                                                round(float(problem["dt_mdot"]) * tf, 6))
+                                                round(float(problem["dt_mdot"]) * tf, 6)
+                                                if args.mdot_decay and "dt_mdot" in problem else None)
                 continue
             if q == ENTRAINED:  # computed after the match below, from the matched cold mass
                 continue
@@ -523,7 +568,7 @@ def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[s
             data["cold"] = np.array([cached[run][n][1]["cold"] for n in numbers]) * mf
         if args.match:
             if ANALYTIC not in data:  # the match needs the curve even if not plotted
-                m = analytic_mass(params, np.linspace(0.0, t.max(), 400), args.mdot)
+                m = analytic_mass(params, np.linspace(0.0, t.max(), 400), args.mdot, args.mdot_decay)
                 if m is not None:
                     data["time_" + ANALYTIC] = np.linspace(0.0, t.max(), 400) * tf
                     data[ANALYTIC] = m * mf
@@ -537,7 +582,7 @@ def load_series(args: argparse.Namespace, runs: list[str], error=None) -> dict[s
                       f"{args.time_units}")
             data["factors"] = factors
         if want_entrained:  # (matched) cold - injected, at the frame times
-            injected = analytic_mass(params, t, args.mdot)
+            injected = analytic_mass(params, t, args.mdot, args.mdot_decay)
             if injected is None:
                 print(f"{run}: no Mdot0/dt_mdot in <problem>, {ENTRAINED} left out")
             else:

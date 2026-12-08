@@ -43,6 +43,7 @@ MAIN = dict(
     make_velocity=False,  # v_LOS along the wake vs JWST paper Fig. 10 (VELOCITY)
     make_tip=False,       # [OIII]+Halpha map of the tip vs JWST paper Fig. 3 (TIP)
     make_fig7=True,      # [OIII] map, profile and v_LOS near the tip vs JWST paper Fig. 7 (FIG7)
+    make_cold_outline=False,  # T slice with the N_cold outline, one panel per run (COLD_OUTLINE)
 )
 
 # Parallel worker processes for plotting frames (slices and combined figures);
@@ -103,58 +104,38 @@ SIMULATIONS = {
                 frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
                 # frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
             ),
-    "tcgm_v1000_turb": dict(
-                athinput="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v1000_turb/tcgm_v1000_turb.athinput",          # relative to $ATHINPUT_DIR
-                data="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v1000_turb",       # relative to $DATA_DIR
-                out="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v1000_turb/plots",  # relative to $DATA_DIR
+    "tcgm_v200_heavy_turb_uvb": dict(
+                athinput="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v200_heavy_turb_uvb/tcgm_v200_heavy_turb_uvb.athinput",          # relative to $ATHINPUT_DIR
+                data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v200_heavy_turb_uvb",       # relative to $DATA_DIR
+                out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v200_heavy_turb_uvb/plots",  # relative to $DATA_DIR
                 outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
-                # frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
-                frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
+                frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
+                # frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
+            ),
+    "tcgm_v200_turb100_uvb": dict(
+                    athinput="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v200_turb100_uvb/tcgm_v200_turb100_uvb.athinput",          # relative to $ATHINPUT_DIR
+                    data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v200_turb100_uvb",       # relative to $DATA_DIR
+                    out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v200_turb100_uvb/plots",  # relative to $DATA_DIR
+                    outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
+                    frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
+                    # frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
                 ),
-    "tcgm_v3000_turb": dict(
-                athinput="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v3000_turb/tcgm_v3000_turb.athinput",          # relative to $ATHINPUT_DIR
-                data="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v3000_turb",       # relative to $DATA_DIR
-                out="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v3000_turb/plots",  # relative to $DATA_DIR
-                outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
-                # frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
-                frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
-                ),
+    "tcgm_v1000_turb_uvb": dict(
+                    athinput="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v1000_turb_uvb/tcgm_v1000_turb_uvb.athinput",          # relative to $ATHINPUT_DIR
+                    data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v1000_turb_uvb",       # relative to $DATA_DIR
+                    out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v1000_turb_uvb/plots",  # relative to $DATA_DIR
+                    outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
+                    # frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
+                    frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
+                    ),
     "tcgm_v3000_turb_uvb": dict(
-                athinput="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v3000_turb_uvb/tcgm_v3000_turb_uvb.athinput",          # relative to $ATHINPUT_DIR
-                data="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v3000_turb_uvb",       # relative to $DATA_DIR
-                out="/home/meemik/Meemik/athenak_MR/build_turb_tcgm_sp/src/tcgm_v3000_turb_uvb/plots",  # relative to $DATA_DIR
+                athinput="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v3000_turb_uvb/tcgm_v3000_turb_uvb.athinput",          # relative to $ATHINPUT_DIR
+                data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v3000_turb_uvb",       # relative to $DATA_DIR
+                out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/tcgm_v3000_turb_uvb/plots",  # relative to $DATA_DIR
                 outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
                 # frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
                 frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
                 ),
-    "ucgm": dict(
-            athinput="/home/meemik/Meemik/athenak_MR/inputs/hydro/ucgm_subcycle/ucgm_subcycle.athinput",          # relative to $ATHINPUT_DIR
-            data="/data/data_meemik/RunawayBH/sim_data/uCGM/athenak_3d/ucgm",       # relative to $DATA_DIR
-            out="/data/data_meemik/RunawayBH/sim_data/uCGM/athenak_3d/ucgm/plots",  # relative to $DATA_DIR
-            outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
-            frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
-        ),
-    "turb_tcgm": dict(
-                athinput="/home/meemik/Meemik/athenak_MR/inputs/hydro/turb_tcgm/turb_tcgm.athinput",          # relative to $ATHINPUT_DIR
-                data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_single",       # relative to $DATA_DIR
-                out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_single/plots",  # relative to $DATA_DIR
-                outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
-                frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
-            ),
-    "tcgm_v300_turb": dict(
-                athinput="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_mdot001/turb_tcgm.athinput",          # relative to $ATHINPUT_DIR
-                data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_mdot001",       # relative to $DATA_DIR
-                out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_mdot001/plots",  # relative to $DATA_DIR
-                outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
-                frames=[60],   # frame numbers, e.g. range(0, 21, 5); None = all
-            ),
-    "turb_sigv_75": dict(
-            athinput="/home/meemik/Meemik/athenak_MR/inputs/hydro/turb_tcgm/turb_tcgm_sigv75.athinput",          # relative to $ATHINPUT_DIR
-            data="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_sigv_75",       # relative to $DATA_DIR
-            out="/data/data_meemik/RunawayBH/sim_data/turb_tcgm/athenak_3d_runs/turb_tcgm_sigv_75/plots",  # relative to $DATA_DIR
-            outputs=None,  # output ids, e.g. ["hydro_w"]; None = auto (see SimulationData)
-            frames=None,   # frame numbers, e.g. range(0, 21, 5); None = all
-        )
 }
 
 
@@ -205,7 +186,7 @@ FONTS = dict(
 #   vmin/vmax colour limits in those units; None = autoscale each frame
 PLOT_VARS = {
     "dens": dict(
-        label=r"Density [$\mathbf{m_p/cm^3}$]",
+        label=r"$n$ [cm$^{-3}$]",  # rho/(mu m_u): the athinput's n (rho = mu m_u n)
         quantity="dens", units="cm^-3",
         cmap="viridis", norm="log", vmin=1.0e-4, vmax=1.0e1,
     ),
@@ -258,7 +239,7 @@ PLOT_VARS = {
     # Cold gas (T < 2e4 K, as TIMESERIES' T_cold): rho there, 0 elsewhere (any
     # cold_dens_<T in K> works).  Projected with "mean": cold column / path length.
     "cold": dict(
-        label=r"Cold gas density [$\mathbf{m_p/cm^3}$]",
+        label=r"$n_{\rm cold}$ [cm$^{-3}$]",
         quantity="cold_dens_2e4", units="cm^-3",
         cmap="viridis", norm="log", vmin=1.0e-4, vmax=1.0e1,
     ),
@@ -388,7 +369,7 @@ COMBINED = dict(
 #     # label, under, vcenter (as SPLIT["styles"]), plus ticks (colorbar ticks).
 #     styles={
 #         "dens": dict(cmap="viridis", norm="log", vmin=1.0e-4, vmax=1.0,
-#                      label="$Density$\n[$m_p$/cm$^{3}$]", ticks=[1.0e-4, 1.0e-2, 1.0]),
+#                      label="$n$ [cm$^{-3}$]", ticks=[1.0e-4, 1.0e-2, 1.0]),
 #         # Cold vs hot: white at 10^5.5 K, near the cooling curve's peak, so the
 #         # intermediate mixing layers show up white.
 #         "temp": dict(cmap="RdBu_r", norm="log", vmin=1.0e4, vcenter=10**5.5, vmax=1.0e7,
@@ -396,7 +377,7 @@ COMBINED = dict(
 #         # Log, so the 1-10% wind fractions of the far tail stay visible.
 #         # Cold gas: white where a line of sight (or cell) has none.
 #         "cold": dict(cmap="Blues", norm="log", vmin=1.0e-4, vmax=1.0, under="w",
-#                      label="cold gas\n[$m_p$/cm$^{3}$]", ticks=[1.0e-4, 1.0e-2, 1.0]),
+#                      label="$n_{\\rm cold}$\n[cm$^{-3}$]", ticks=[1.0e-4, 1.0e-2, 1.0]),
 #         "tracer": dict(cmap="BuGn", norm="log", vmin=1.0e-3, vmax=1.0,
 #                        label="wind\nfraction", ticks=[1.0e-3, 10**-1.5, 1.0]),
 #         # Projected cold column; white where a line of sight has no cold gas.
@@ -477,6 +458,7 @@ COLD_MASS = dict(
     length_units="kpc",   # x axis and bin_width: code, pc, kpc
     mass_units="Msun",    # g or Msun
     logy=True,            # logarithmic mass axis
+    cumulative=False,     # True: M_cold(> x), the cold mass from x to the box's +x end, as a line
     ylim=[1e2, 2e7],      # mass axis limits in mass_units; None = automatic (either end may be None)
     # title="Cold mass per <bin_width> bin at t = 60 Myr",  # <time> = latest frame time,
                           # also <T_cold> (LaTeX: inside $...$), <bin_width>; None = no title
@@ -501,13 +483,51 @@ COLD_MASS = dict(
 # (python main.py mass_panels).  The panels take their settings from
 # TIMESERIES (top) and COLD_MASS (bottom), and use their caches.
 MASS_PANELS = dict(
-    name="cold_mass_panels",  # figure <outdir>/<name>.<format>; outdir = timeseries/ of the first run
-    runs=None,            # runs to plot; None = TIMESERIES["runs"]
-    labels=None,          # run -> legend label; None = TIMESERIES["labels"]
-    legend_loc="lower right",  # matplotlib legend loc, inside the top panel
-    legend_fontsize=11,     # points, or "small", "medium", ...
+    name="cold_mass_panels_all",  # figure <outdir>/<name>.<format>; outdir = timeseries/ of the first run
+    runs=["ucgm_v200_uvb", "tcgm_v200_uvb", "tcgm_v200_turb_uvb", "tcgm_v200_heavy_turb_uvb",
+          "tcgm_v200_turb100_uvb", "tcgm_v1000_turb_uvb", "tcgm_v3000_turb_uvb"],
+                          # runs to plot; None = TIMESERIES["runs"]
+    labels={              # run -> legend label (the paper's names); None = TIMESERIES["labels"]
+        "ucgm_v200_uvb": "uCGM-v200",
+        "tcgm_v200_uvb": "tCGM-v200",
+        "tcgm_v200_turb_uvb": "tCGM-v200-turb",
+        "tcgm_v200_heavy_turb_uvb": "tCGM-v200-heavy-turb",
+        "tcgm_v200_turb100_uvb": "tCGM-v200-turb100",
+        "tcgm_v1000_turb_uvb": "tCGM-v1000-turb",
+        "tcgm_v3000_turb_uvb": "tCGM-v3000-turb",
+    },
+    styles={              # run -> line style, the same in both panels (colour-blind-safe Okabe-Ito
+                          # colours; the runs without turbulence dashed and grey/black)
+        "ucgm_v200_uvb": dict(color="#7B3294", linestyle="-", marker=None, linewidth=2.0),
+        "tcgm_v200_uvb": dict(color="#8C510A", linestyle="-", marker=None, linewidth=2.0),
+        "tcgm_v200_turb_uvb": dict(color="#0072B2", linestyle="-", marker=None, linewidth=2.0),
+        "tcgm_v200_heavy_turb_uvb": dict(color="#CC79A7", linestyle="-", marker=None, linewidth=2.0),
+        "tcgm_v200_turb100_uvb": dict(color="#009E73", linestyle="-", marker=None, linewidth=2.0),
+        "tcgm_v1000_turb_uvb": dict(color="#E69F00", linestyle="-", marker=None, linewidth=2.0),
+        "tcgm_v3000_turb_uvb": dict(color="#D55E00", linestyle="-", marker=None, linewidth=2.0),
+    },
+    mdot=None,            # injected-mass curves: None = each run's own Mdot0 from its athinput
+                          # (one grey dotted curve per injection history); a number = that constant
+                          # rate (Msun/yr) for all; "timeseries" = TIMESERIES["mdot"]
+    all_frames=True,      # time series of every frame of each run (else SIMULATIONS' frames)
+    timeseries=dict(note=None, title=r"Total cold gas mass ($T < <T_cold>$ K)",
+                    quantity_labels={"cold": "(<final>)", "analytic": "(<final>)"}),  # legend: name (mass at the end)
+                          # TIMESERIES plot settings changed for this figure only
+    cold_mass=dict(note=dict(text="t = 60 Myr", x=0.97, y=0.95, ha="right", va="top", color="0.2"), cumulative=True, ylabel=None, ylim=[1e3, 1e9],
+                   title="Cold gas mass from x to the black hole"),
+                          # COLD_MASS plot settings changed for this figure only
+    legend_loc="below",   # "above" / "below": one legend above / below both panels; else a loc
+                          # inside the top panel
+    legend_ncol=2,
+    legend_fontsize=9,   # points, or "small", "medium", ...
     panel_letters=True,   # (a), (b) in the panels' upper left corners
-    figsize=(6.8, 8.0),   # inches, whole figure
+    groups=None,          # one cold-mass-vs-x panel per list of runs (sharing x); None = one panel
+    # groups=[            # e.g. the per-slab histograms (cumulative=False) split in two:
+    #     ["ucgm_v200_uvb", "tcgm_v200_uvb", "tcgm_v200_turb_uvb"],  # (b) the main runs
+    #     ["tcgm_v200_turb_uvb", "tcgm_v200_heavy_turb_uvb", "tcgm_v200_turb100_uvb",
+    #      "tcgm_v1000_turb_uvb", "tcgm_v3000_turb_uvb"],              # (c) variations + fiducial
+    # ],
+    figsize=(7.0, 9.0),   # inches, whole figure (11 with two cold-mass panels)
 )
 
 
@@ -541,7 +561,9 @@ TIMESERIES = dict(
                           # TIMESERIES_VARS label: " " or ": " = same line, "\n" = new line
     # title="Total cold mass v/s Time",  # <T_cold> = T_cold as LaTeX, inside $...$; None/"" = no title
     mdot=0.01,            # Msun/yr; analytic = mdot t (constant injection rate);
-                          # None = Mdot0 e^-t/dt_mdot from each run's athinput
+                          # None = Mdot0 from each run's athinput
+    mdot_decay=False,     # with mdot=None: Mdot0 e^-t/dt_mdot from the athinput; False = constant
+                          # Mdot0 (AthenaK's turb_tcgm pgen reads dt_mdot but ignores it)
     # match=["cold"],       # quantities rescaled to equal `analytic` at time match_at (a constant
                           # factor per run, shown in the legend); [] = no rescaling
     match=[],       # quantities rescaled to equal `analytic` at time match_at (a constant
@@ -557,6 +579,48 @@ TIMESERIES = dict(
     figsize=(6.8, 4.8),   # inches; height is per panel when overlay is False
 )
 
+
+# Temperature slice with the cold gas outline (python main.py cold_outline): one panel per
+# run (stacked, shared x), the slice of `variable` with contours of the cold gas column
+# (`column`, projected through the box along the same normal) at `levels`.  Projections
+# cached in <run out>/combined/cache/; images <outdir>/<name>.<axis>.<NNNNN>.<format>
+# (default outdir <first run's out>/cold_outline).
+COLD_OUTLINE = dict(
+    runs=["tcgm_v200_turb_uvb", "tcgm_v200_heavy_turb_uvb", "tcgm_v200_turb100_uvb",
+          "tcgm_v1000_turb_uvb", "tcgm_v3000_turb_uvb"],  # top to bottom
+    labels={              # run -> panel label (the paper's names); default the run name
+        "tcgm_v200_turb_uvb": "tCGM-v200-turb",
+        "tcgm_v200_heavy_turb_uvb": "tCGM-v200-heavy-turb",
+        "tcgm_v200_turb100_uvb": "tCGM-v200-turb100",
+        "tcgm_v1000_turb_uvb": "tCGM-v1000-turb",
+        "tcgm_v3000_turb_uvb": "tCGM-v3000-turb",
+    },
+    label_position="inside",  # "inside": top left of each panel; "right": beside it, wrapped
+    label_family="monospace", # font of the inside labels (typewriter, like \texttt)
+    label_fontsize=None,  # points, inside labels; None = FONTS label size
+    strip=["_uvb"],       # suffixes dropped from the default names (tcgm_v200_turb_uvb -> tcgm_v200_turb)
+    name_width=10,        # names wrapped after underscores at about this many characters; 0 = no wrap
+    frames=[60],          # the same frame of every run (--frames)
+    axis="z",             # slice normal (z: the x-y plane); also N_cold's projection axis
+    position=None,        # slice position along axis, length_units; None = midplane
+    variable="temp",      # PLOT_VARS entry of the slice
+    column="cold_column", # PLOT_VARS entry contoured: a cold_dens_<T> quantity, as a column
+    levels=[1.0e18],      # N_cold contour levels, cm^-2 (--levels): the outline of all cold gas
+                          # along the line of sight, also out of the slice's plane; [] = none
+    contour=dict(color="0.3", linewidth=0.55, linestyle="-"),  # thin dark grey
+    styles={},            # PLOT_VARS overrides for this figure, e.g. {"temp": dict(vmin=1e4)}
+    xlim=None,            # (min, max) kpc (--xlim); None = whole box (x = -60..4)
+    ylim=None,            # None = whole box (|y| <= 2 kpc)
+    yticks=[-2, 0, 2],    # y ticks, kpc; edge labels are drawn inside their panel; None = automatic
+    ytick_fontsize=None,  # points, the y tick labels only (thin panels); None = FONTS ticks
+    cbar_label_fontsize=14,  # points, the colorbar's label (Temperature [K]); None = FONTS label
+    gap=0.0,              # inches between panels
+    title="t = 60 Myr",   # centred at the top (--title); "<time>" = the frame's time; None = none
+    figsize=(14.0, None), # width, height per panel in inches; None = the panel's true aspect
+                          # (14 in = the combined figures' width, so fonts match at equal size)
+                          # (fonts are config.FONTS, as in the combined figure)
+    name="cold_outline",
+)
 
 # Line emission from a table of eps/n_H^2 (n_H, T) made outside vis_athenak,
 # e.g. by Cloudy (see emission/table.py for the format): the line_<name>
@@ -655,7 +719,7 @@ FIG7 = dict(
     name="fig7_OIII_i29_masked",  # files <out>/emission/<name>.<NNNNN>.<format>; masked = no emission from
                           # cells the cooling skips (EMISSION["mask"]); fig7_OIII_i29 = made without it
     labels={"ucgm_v200": "uCGM-v200", "tcgm_v200": "tCGM-v200", "tcgm_v200_turb": "tCGM-v200-turb",
-            "tcgm_v200_turb_uvb": "tCGM-v200-turb-UVB"},
+            "tcgm_v200_turb_uvb": "tCGM-v200-turb"},
     color="tab:green",    # the run's profile and v_LOS curve
     line="OIII_5007",
     inclination=29.0,
@@ -713,7 +777,7 @@ VELOCITY = dict(
     pv_decades=3.0,
     inclination=29.0,     # degrees, JWST paper Sec. 4.4; BH moving toward the observer
     v_bh=None,            # BH speed, code units; None = athinput's <problem> v_bh
-    r_bh=62.0,            # BH's distance from the galaxy, kpc (paper's r• in Eq. 19)
+    r_bh=63.0,            # BH on the paper's r, kpc (Sec. 3: r ~ 63, as FIG7; Eq. 19 uses r• = 62)
     dr=0.25,              # fine r bins of the cached sums, kpc (projected)
     dv=10.0,              # velocity bins of the diagram, km/s
     v_range=(-800.0, 300.0),  # velocity bins span, km/s

@@ -146,10 +146,16 @@ def draw_cold_mass(ax, series: dict[str, list[dict]], labels: dict[str, str], op
     """Draw ``series`` (see plot_cold_mass) on ``ax``; legend=False leaves the legend out."""
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     units = {"Msun": r"M$_\odot$"}.get(opts["mass_units"], opts["mass_units"])
+    run_styles = opts.get("run_styles") or {}  # run -> color, linestyle, linewidth
     for n, (run, frames) in enumerate(series.items()):
         for k, d in enumerate(frames):
-            # binned: mass per slab; else mass per unit length of each cell
-            dmdx = d["mass"] if opts["bin_width"] else d["mass"] / np.diff(d["edges"])
+            # binned: mass per slab; else mass per unit length of each cell;
+            # cumulative: M(> x), the mass from each cell's left edge to the box's +x end
+            cumulative = opts.get("cumulative")
+            if cumulative:
+                dmdx = np.cumsum(d["mass"][::-1])[::-1]
+            else:
+                dmdx = d["mass"] if opts["bin_width"] else d["mass"] / np.diff(d["edges"])
             if opts["logy"]:
                 dmdx = np.where(dmdx > 0, dmdx, np.nan)
             label = labels.get(run, run)
@@ -157,17 +163,24 @@ def draw_cold_mass(ax, series: dict[str, list[dict]], labels: dict[str, str], op
                 label += f", t = {d['time']:.{opts['time_decimals']}f} {opts['time_units']}"
             total = float(f"{d['mass'].sum():.2g}")
             label += "\n" + (rf"(${_power(total)}$ {units})" if total > 0 else f"(0 {units})")
-            style = dict(color=colors[n % len(colors)],
-                         linestyle=LINESTYLES[k % len(LINESTYLES)], label=label)
-            if opts["bin_width"]:
-                ax.stairs(dmdx, d["edges"], linewidth=1.5, **style)
+            own = run_styles.get(run, {})
+            style = dict(color=own.get("color", colors[n % len(colors)]),
+                         linestyle=(own.get("linestyle", "-") if len(frames) == 1 and own
+                                    else LINESTYLES[k % len(LINESTYLES)]), label=label)
+            if cumulative:  # a smooth line through the left edges
+                ax.plot(d["edges"][:-1], dmdx, linewidth=own.get("linewidth", 1.5), **style)
+            elif opts["bin_width"]:
+                ax.stairs(dmdx, d["edges"], linewidth=own.get("linewidth", 1.5), **style)
             else:
-                ax.plot(0.5 * (d["edges"][1:] + d["edges"][:-1]), dmdx, linewidth=1.0, **style)
+                ax.plot(0.5 * (d["edges"][1:] + d["edges"][:-1]), dmdx,
+                        linewidth=own.get("linewidth", 1.0), **style)
     if opts["logy"]:
         ax.set_yscale("log")
     ax.set_xlabel(f"x [{opts['length_units']}]")
     if opts.get("ylabel"):
         ax.set_ylabel(opts["ylabel"].replace("<units>", units))
+    elif opts.get("cumulative"):
+        ax.set_ylabel(rf"$M_{{\rm cold}}(>x)$ [{units}]")
     elif opts["bin_width"]:  # mass per slab (dM/dx x bin_width); the width goes in the caption
         ax.set_ylabel(rf"$M_{{\rm cold}}$ [{units}]")
     else:
@@ -228,6 +241,10 @@ def parse_args(argv=None) -> tuple[argparse.ArgumentParser, argparse.Namespace, 
                         type=lambda v: None if v.lower() == "none" else float(v),
                         help="mass axis limits, in --mass-units; none = automatic "
                              f"(default: {cm.get('ylim')})")
+    parser.add_argument("--cumulative", action=argparse.BooleanOptionalAction,
+                        default=cm.get("cumulative", False),
+                        help="plot M_cold(> x), the cold mass from x to the box's +x end, as a line "
+                             "(default: %(default)s)")
     parser.add_argument("--logy", action=argparse.BooleanOptionalAction, default=cm["logy"],
                         help=f"logarithmic mass axis (default: {cm['logy']})")
     parser.add_argument("--name", default=cm["name"],
@@ -335,7 +352,7 @@ def plot_options(args: argparse.Namespace) -> dict:
     cm, plot = config.COLD_MASS, config.PLOT
     opts = {k: getattr(args, k) for k in
             ("T_cold", "bin_width", "length_units", "mass_units", "time_units", "title", "ylabel", "ylim",
-             "logy", "figsize", "dpi")}
+             "logy", "cumulative", "figsize", "dpi")}
     opts["time_decimals"] = plot.get("time_decimals", 1)
     opts["note"] = {**(cm.get("note") or {}), "text": args.note}
     opts["legend_fontsize"] = cm.get("legend_fontsize", "medium")

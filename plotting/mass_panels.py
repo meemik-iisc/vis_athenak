@@ -44,16 +44,40 @@ def plot_mass_panels(ts_series: dict, cm_series: dict, labels: dict[str, str],
     """
     Draw ts_series (see timeseries.plot_timeseries, overlaid) on the top axes
     and cm_series (see cold_mass.plot_cold_mass) on the bottom one, with one
-    legend in the top panel; opts: figsize, dpi, legend_loc, legend_fontsize,
-    panel_letters.
+    legend in the top panel (legend_loc "above" / "below": above / below both
+    panels, in legend_ncol columns); opts: figsize, dpi, legend_loc, legend_fontsize,
+    legend_ncol, panel_letters, styles (run -> color, linestyle, linewidth,
+    marker, the same in both panels), groups (lists of runs, one cold-mass
+    panel each, sharing x; None = one panel with every run).
     """
     apply_fonts()
-    fig, (top, bottom) = plt.subplots(2, 1, figsize=opts["figsize"], layout="constrained")
-    timeseries.draw_timeseries(fig, [top], ts_series, labels, {**ts_opts, "overlay": True},
-                               legend=False)
-    cold_mass.draw_cold_mass(bottom, cm_series, labels, cm_opts, legend=False)
-    top.legend(handles=timeseries.legend_handles(top), fontsize=opts["legend_fontsize"],
-               loc=opts["legend_loc"])
+    groups = [[r for r in g if r in cm_series] for g in (opts.get("groups") or [list(cm_series)])]
+    fig, axes = plt.subplots(1 + len(groups), 1, figsize=opts["figsize"], layout="constrained")
+    top, lower = axes[0], list(axes[1:])
+    styles = opts.get("styles") or {}
+    timeseries.draw_timeseries(fig, [top], ts_series, labels,
+                               {**ts_opts, "overlay": True, "run_styles": styles}, legend=False)
+    for i, (ax, group) in enumerate(zip(lower, groups)):
+        cold_mass.draw_cold_mass(ax, {r: cm_series[r] for r in group}, labels,
+                                 {**cm_opts, "run_styles": styles,
+                                  "title": cm_opts.get("title") if i == 0 else None},
+                                 legend=False)
+        if i:
+            ax.sharex(lower[0])
+        if i < len(lower) - 1:  # x labels on the lowest panel only
+            ax.set_xlabel("")
+            ax.tick_params(labelbottom=False)
+    bottom = lower[-1]
+    handles = timeseries.legend_handles(top)
+    if opts["legend_loc"] in ("above", "below"):  # runs first, injected-mass curves after them
+        handles = ([h for h in handles if h.get_gid() != timeseries.ANALYTIC]
+                   + [h for h in handles if h.get_gid() == timeseries.ANALYTIC])
+        fig.legend(handles=handles, loc="outside upper center" if opts["legend_loc"] == "above"
+                   else "outside lower center", ncol=opts.get("legend_ncol", 2),
+                   fontsize=opts["legend_fontsize"], frameon=False, columnspacing=1.2,
+                   handlelength=2.4)
+    else:
+        top.legend(handles=handles, fontsize=opts["legend_fontsize"], loc=opts["legend_loc"])
 
     n_frames = max(len(frames) for frames in cm_series.values())
     if n_frames > 1:  # line style = frame: a key of the times
@@ -65,7 +89,7 @@ def plot_mass_panels(ts_series: dict, cm_series: dict, labels: dict[str, str],
         bottom.legend(handles=key, fontsize=opts["legend_fontsize"], loc="best")
 
     if opts["panel_letters"]:
-        for letter, ax in zip("ab", (top, bottom)):
+        for letter, ax in zip("abcdefgh", axes):
             ax.text(0.015, 0.97, f"({letter})", transform=ax.transAxes,
                     ha="left", va="top", fontweight="bold")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +139,11 @@ def main(argv=None):
     common = ["--runs", *args.runs, "--workers", str(args.workers)]
     common += ["--recompute"] if args.recompute else []
     print("── cold mass vs time")
-    _, ts_args, runs = timeseries.parse_args(common)
+    mdot = mp.get("mdot", "timeseries")  # "timeseries" = TIMESERIES["mdot"]; None = each athinput's
+    ts_extra = [] if mdot == "timeseries" else ["--mdot", "none" if mdot is None else str(mdot)]
+    if mp.get("all_frames", True):  # the time series of every frame, whatever SIMULATIONS selects
+        ts_extra += ["--frames", "0:100000"]
+    _, ts_args, runs = timeseries.parse_args(common + ts_extra)
     ts_series = timeseries.load_series(ts_args, runs, parser.error)
     print("── cold mass vs x")
     _, cm_args, runs = cold_mass.parse_args(common)
@@ -125,9 +153,13 @@ def main(argv=None):
               or config.COLD_MASS.get("labels") or {})
     outdir = Path(args.outdir) if args.outdir else config.resolve(runs[0])["out"] / "timeseries"
     opts = dict(figsize=args.figsize, dpi=args.dpi, legend_loc=args.legend_loc,
-                legend_fontsize=legend_fontsize, panel_letters=args.panel_letters)
-    path = plot_mass_panels(ts_series, cm_series, labels, timeseries.plot_options(ts_args),
-                            cold_mass.plot_options(cm_args), opts,
+                legend_fontsize=legend_fontsize, legend_ncol=mp.get("legend_ncol", 2),
+                panel_letters=args.panel_letters, styles=mp.get("styles"),
+                groups=mp.get("groups"))
+    ts_opts, cm_opts = timeseries.plot_options(ts_args), cold_mass.plot_options(cm_args)
+    ts_opts.update({k: v for k, v in (mp.get("timeseries") or {}).items()})  # this figure only
+    cm_opts.update({k: v for k, v in (mp.get("cold_mass") or {}).items()})
+    path = plot_mass_panels(ts_series, cm_series, labels, ts_opts, cm_opts, opts,
                             outdir / f"{args.name}.{args.format}")
     print(f"saved {path}")
 

@@ -14,6 +14,7 @@ Entry point: plot the runs set up in config.py.
     python main.py velocity --frames 60   # v_LOS along the wake vs JWST paper Fig. 10
     python main.py tip --frames 60        # [OIII]+Halpha map of the tip vs JWST paper Fig. 3
     python main.py fig7 --frames 60       # [OIII] map, profile and v_LOS vs JWST paper Fig. 7
+    python main.py cold_outline           # T slice with the N_cold outline, one panel per run
     python main.py vtk --run turb_sigv_30 --vars temp s_00   # 3D VTK file for ParaView
 
 Without a command, config.MAIN decides what is made: the single-variable
@@ -31,7 +32,7 @@ panels (config.MASS_PANELS, without --frames) and the
 emission maps (config.EMISSION["run"]) and the velocity figure
 (config.VELOCITY["runs"]).  A
 command runs just that task:
-``python main.py <slices|combined|split|video|timeseries|cold_mass|mass_panels|emission|velocity|tip|fig7|vtk> --help`` lists its options.
+``python main.py <slices|combined|split|video|timeseries|cold_mass|mass_panels|cold_outline|emission|velocity|tip|fig7|vtk> --help`` lists its options.
 """
 
 import argparse
@@ -39,13 +40,13 @@ import sys
 
 if __package__:  # imported as vis_athenak.main
     from . import config
-    from .plotting import cold_mass, combined, mass_panels, slice2d, split, timeseries, video
+    from .plotting import cold_mass, cold_outline, combined, mass_panels, slice2d, split, timeseries, video
     from .plotting.slice2d import n_workers
     from .emission import fig7, projection, tip, velocity
     from .data_processing import export_vtk
 else:            # python main.py
     import config
-    from plotting import cold_mass, combined, mass_panels, slice2d, split, timeseries, video
+    from plotting import cold_mass, cold_outline, combined, mass_panels, slice2d, split, timeseries, video
     from plotting.slice2d import n_workers
     from emission import fig7, projection, tip, velocity
     from data_processing import export_vtk
@@ -53,7 +54,7 @@ else:            # python main.py
 COMMANDS = {"slices": slice2d.main, "combined": combined.main, "split": split.main,
             "video": video.main,
             "timeseries": timeseries.main, "cold_mass": cold_mass.main,
-            "mass_panels": mass_panels.main, "emission": projection.main,
+            "mass_panels": mass_panels.main, "cold_outline": cold_outline.main, "emission": projection.main,
             "velocity": velocity.main, "tip": tip.main, "fig7": fig7.main,
             "vtk": export_vtk.main}
 
@@ -80,6 +81,7 @@ def run_tasks(argv) -> None:
         ("make_velocity", "v_LOS along the wake vs JWST paper Fig. 10 (VELOCITY)"),
         ("make_tip", "[OIII]+Halpha map of the tip and parabola fit vs JWST paper Fig. 3 (TIP)"),
         ("make_fig7", "[OIII] map, profile and v_LOS near the tip vs JWST paper Fig. 7 (FIG7)"),
+        ("make_cold_outline", "T slice with the N_cold outline, one panel per run (COLD_OUTLINE)"),
     ]:
         parser.add_argument(f"--{name.replace('_', '-')}", dest=name,
                             action=argparse.BooleanOptionalAction, default=switches.get(name, False),
@@ -103,9 +105,9 @@ def run_tasks(argv) -> None:
     if not (args.make_slices or args.make_combined or args.make_split or args.make_video
             or args.make_timeseries or args.make_cold_mass or args.make_mass_panels
             or args.make_emission or args.make_velocity or args.make_tip
-            or args.make_fig7):
+            or args.make_fig7 or args.make_cold_outline):
         parser.error("nothing to do: make_slices (or save_png), make_combined, "
-                     "make_split, make_video, make_timeseries, make_cold_mass, make_mass_panels, make_emission, make_velocity, make_tip and make_fig7 are all off")
+                     "make_split, make_video, make_timeseries, make_cold_mass, make_mass_panels, make_emission, make_velocity, make_tip, make_fig7 and make_cold_outline are all off")
 
     common = ["--run", args.run, "--workers", str(args.workers)]
     if args.frames:
@@ -156,6 +158,10 @@ def run_tasks(argv) -> None:
     if args.make_fig7:
         print("── fig7")
         fig7.main(["--frames", *args.frames] if args.frames else [])
+    if args.make_cold_outline:
+        print("── cold_outline")
+        cold_outline.main((["--frames", *args.frames] if args.frames else [])
+                          + ["--workers", str(args.workers)])
 
 
 def main(argv=None):

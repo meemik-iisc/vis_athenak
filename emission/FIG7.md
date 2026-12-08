@@ -61,7 +61,7 @@ The display settings (PSF, colour stretch, floor) were fitted by comparing the r
 | | [O III] peak | Above half the peak (\|b\| ≤ 0.6 kpc) |
 |---|---|---|
 | JWST | r = 62.93 kpc | 61.34–63.73 kpc |
-| tCGM-v200-turb-UVB | r = 62.40 kpc | 61.61–63.20 kpc |
+| tCGM-v200-turb | r = 62.40 kpc | 61.61–63.20 kpc |
 
 Differences left:
 
