@@ -31,10 +31,12 @@ import numpy as np
 
 if "." in __package__:  # imported as vis_athenak.plotting
     from ..emission import table as emission_table
+    from ..utils import uvb_table
     from ..utils.ism_cooling import ISMCoolFn
     from ..utils.units import Units
 else:  # run from the repo root
     from emission import table as emission_table
+    from utils import uvb_table
     from utils.ism_cooling import ISMCoolFn
     from utils.units import Units
 
@@ -97,8 +99,20 @@ def pres(frame, params):
 
 
 def temp(frame, params):
-    """P/rho; in K with units="K", as AthenaK computes it for cooling."""
-    return pres(frame, params) / _raw(frame, "dens")
+    """
+    Temperature, code units (K with units="K"), as AthenaK computes it for
+    cooling: P/rho (T = (P/rho) mu m_u / k_B at the fixed <units> mu), or, for
+    runs with ``cool_model = uvb_table``, the table's true T at (n_H, T/mu),
+    where mu varies (~0.6 ionised .. ~1.2 neutral; see utils/uvb_table.py).
+    """
+    p_rho = pres(frame, params) / _raw(frame, "dens")
+    if not uvb_table.uses_table(params):
+        return p_rho
+    u = Units.from_params(params)
+    table = uvb_table.load(params)
+    T_over_mu = np.asarray(p_rho, dtype=float) * (u.temperature_cgs / u.mu)
+    nH = hydrogen_density(frame, params, table.X_H)
+    return table.temperature(nH, T_over_mu) / u.temperature_cgs
 
 
 def vmag(frame, params):
@@ -174,17 +188,89 @@ def hydrogen_density(frame, params, X_H: float):
     return X_H * np.asarray(_raw(frame, "dens"), dtype=float) * (u.density_cgs / M_H_CGS)
 
 
+def metal_scalar(params) -> str | None:
+    """Passive scalar (e.g. "s_00") from which the run's cooling sets the
+    metallicity (``<hydro_srcterms> cool_metal_scalar``), if the emission lines
+    are to follow it (emission.table.metallicity_mode() "run"); else None."""
+    block = params.get("hydro_srcterms") or {}
+    index = int(block.get("cool_metal_scalar", -1))
+    if index < 0 or emission_table.metallicity_mode() != "run":
+        return None
+    return f"s_{index:02d}"
+
+
+def metallicity_tag(params) -> str:
+    """Cache-name tag of emission computed with `metallicity` ("_Zs00"), or ""."""
+    scalar = metal_scalar(params)
+    return "" if scalar is None else f"_Z{scalar.replace('_', '')}"
+
+
+def metallicity(frame, params):
+    """
+    Z/Zsun of each cell as the run's cooling uses it, Z = Z_cgm + (Z_wind -
+    Z_cgm) f with f the wind mass fraction (scalar ``cool_metal_scalar``,
+    clipped to [0, 1]; ``cool_Z_cgm``, ``cool_Z_wind`` of <hydro_srcterms>),
+    for emission lines; None if the run has no such scalar (or the emission
+    metallicity mode is "table"), i.e. the table's own Z.
+    """
+    scalar = metal_scalar(params)
+    if scalar is None:
+        return None
+    block = params["hydro_srcterms"]
+    Z_cgm, Z_wind = float(block["cool_Z_cgm"]), float(block["cool_Z_wind"])
+    f = np.clip(np.asarray(_raw(frame, scalar), dtype=float), 0.0, 1.0)
+    return Z_cgm + (Z_wind - Z_cgm) * f
+
+
+def cooling_mask(params) -> tuple[str, float] | None:
+    """(scalar, threshold) of the run's cooling mask, if the emission is to
+    follow it (emission.table.mask_mode() "run"): AthenaK skips cooling (and
+    UV heating) in cells where that passive scalar (primitive, e.g. the wind
+    fraction s_00) is below ``<hydro_srcterms> cool_mask_threshold`` (default
+    1e-3); None if the run has no ``cool_mask_scalar`` or the mode is "none"."""
+    block = params.get("hydro_srcterms") or {}
+    index = int(block.get("cool_mask_scalar", -1))
+    if index < 0 or emission_table.mask_mode() != "run":
+        return None
+    return f"s_{index:02d}", float(block.get("cool_mask_threshold", 1.0e-3))
+
+
+def emission_tag(params) -> str:
+    """Cache-name tag of emission computed with `metallicity` ("_Zs00") and
+    with the cooling mask `emitting` ("_masks00_0.001"), or ""."""
+    mask = cooling_mask(params)
+    tag = metallicity_tag(params)
+    return tag if mask is None else f"{tag}_mask{mask[0].replace('_', '')}_{mask[1]:g}"
+
+
+def emitting(frame, params):
+    """Boolean array, False where the run's cooling is masked (see
+    `cooling_mask`): such cells neither cool nor radiate in the simulation, so
+    they get no line emission; None if every cell emits."""
+    mask = cooling_mask(params)
+    if mask is None:
+        return None
+    scalar, threshold = mask
+    return np.asarray(_raw(frame, scalar), dtype=float) >= threshold
+
+
 def line_emissivity(frame, params, line: str):
     """
     Volume emissivity of emission line ``line`` (a line of the emission table,
     or a sum of them, see emission.table.components), code units; from the
-    table's eps/n_H^2 at n_H = X_H rho / m_H (X_H of the table) and T.
+    table's eps/n_H^2 at n_H = X_H rho / m_H (X_H of the table) and T, metal
+    lines scaled to each cell's `metallicity`; 0 where the cooling is
+    masked (see `emitting`).
     """
     table = emission_table.default_table()
     u = Units.from_params(params)
     nH = hydrogen_density(frame, params, table.X_H)
     T = np.asarray(temp(frame, params), dtype=float) * u.temperature_cgs
-    eps = emission_table.line_emissivities(table, [line], nH, T)[line]
+    eps = emission_table.line_emissivities(table, [line], nH, T,
+                                           metallicity(frame, params))[line]
+    on = emitting(frame, params)
+    if on is not None:
+        eps = np.where(on, eps, 0.0)
     return eps / u.emissivity_cgs
 
 

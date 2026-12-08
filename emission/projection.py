@@ -58,13 +58,13 @@ from scipy.ndimage import gaussian_filter  # noqa: E402
 
 if "." in __package__:  # imported as vis_athenak.emission
     from .. import config
-    from ..plotting.quantities import available, get, hydrogen_density
+    from ..plotting.quantities import available, emission_tag, emitting, get, hydrogen_density, metallicity
     from ..plotting.slice2d import apply_fonts, n_workers, parse_frames, time_title
     from ..simulation_data import SimulationData
     from ..utils.units import PC_CGS, Units
 else:  # run from the repo root
     import config
-    from plotting.quantities import available, get, hydrogen_density
+    from plotting.quantities import available, emission_tag, emitting, get, hydrogen_density, metallicity
     from plotting.slice2d import apply_fonts, n_workers, parse_frames, time_title
     from simulation_data import SimulationData
     from utils.units import PC_CGS, Units
@@ -147,8 +147,12 @@ def project(frame, params: dict, lines: list[str], table, inclination: float,
     # Luminosity of each cell, erg/s
     nH = hydrogen_density(frame, params, table.X_H)
     T = np.asarray(get(frame, "temp", params, units="K"), dtype=float)
-    eps = emission_table.line_emissivities(table, lines, nH, T)
+    eps = emission_table.line_emissivities(table, lines, nH, T, metallicity(frame, params))
     del nH, T
+    on = emitting(frame, params)  # no emission from cells the run does not cool
+    if on is not None:
+        eps = {line: np.where(on, e, 0.0) for line, e in eps.items()}
+        del on
     v1, v2, v3 = frame.cell_volume_factors
     dV = (v3[:, None, None] * v2[None, :, None] * v1[None, None, :]) * u.length_cgs**3
     lum = {line: eps.pop(line) * dV for line in lines}
@@ -189,8 +193,8 @@ def project(frame, params: dict, lines: list[str], table, inclination: float,
 # ── Cache ────────────────────────────────────────────────────────────────
 
 def cache_path(outdir: Path, table_name: str, inclination: float, pixel_kpc: float,
-               subsample: int, number: int) -> Path:
-    tag = f"{Path(table_name).stem}_i{inclination:g}_p{pixel_kpc:.4g}_n{subsample}"
+               subsample: int, number: int, z_tag: str = "") -> Path:
+    tag = f"{Path(table_name).stem}{z_tag}_i{inclination:g}_p{pixel_kpc:.4g}_n{subsample}"
     return Path(outdir) / "emission" / "cache" / f"{tag}.{number:05d}.npz"
 
 
@@ -212,7 +216,7 @@ def frame_maps(frame, params: dict, opts: dict, recompute: bool = False) -> dict
     """`project` of the lines and ratio lines in opts, from the cache where possible."""
     table = emission_table.default_table()
     path = cache_path(opts["outdir"], table.path.name, opts["inclination"],
-                      opts["pixel_kpc"], opts["subsample"], frame.number)
+                      opts["pixel_kpc"], opts["subsample"], frame.number, emission_tag(params))
     needed = list(dict.fromkeys([*opts["lines"], *(x for pair in opts["ratios"] for x in pair)]))
     split = opts["split_wind"] and "s_00" in available(frame)
     maps = {} if recompute else read_cache(path)
@@ -319,7 +323,7 @@ def plot_maps(maps: dict, frame, params: dict, opts: dict, path: Path) -> Path:
 def _frame_job(job) -> Path:
     """Worker: maps (cached or computed) and figure of one frame."""
     frame, params, opts, table_path, sums, recompute = job
-    emission_table.configure(table_path, sums)
+    emission_table.configure(table_path, sums, opts.get("metallicity"), opts.get("mask"))
     try:
         maps = frame_maps(frame, params, opts, recompute)
         path = Path(opts["outdir"]) / "emission" / f"{opts['name']}.{frame.number:05d}.{opts['format']}"
@@ -393,6 +397,15 @@ def main(argv=None):
     parser.add_argument("--outdir", help="folder holding emission/ (default: the run's out)")
     parser.add_argument("--dpi", type=int, default=plot["dpi"])
     parser.add_argument("--format", default=plot["format"], help="image format")
+    parser.add_argument("--metallicity", choices=list(emission_table.METALLICITY_MODES),
+                        default=em.get("metallicity", "run"),
+                        help="run: metal lines follow the Z the run's cooling uses (cool_metal_scalar); "
+                             f"table: the table's Z everywhere (default: {em.get('metallicity', 'run')})")
+    parser.add_argument("--mask", choices=list(emission_table.MASK_MODES),
+                        default=em.get("mask", "run"),
+                        help="run: no line emission from cells the run's cooling skips "
+                             "(cool_mask_scalar < cool_mask_threshold); none: every cell emits "
+                             f"(default: {em.get('mask', 'run')})")
     parser.add_argument("--recompute", action="store_true", help="ignore the cached maps")
     parser.add_argument("-w", "--workers", "-c", "--cores", dest="workers", type=int,
                         default=n_workers(),
@@ -405,7 +418,7 @@ def main(argv=None):
     try:
         settings = config.resolve(args.run)
         table_path = config.emission_table_path(args.table)
-        emission_table.configure(table_path, em.get("sums", {}))
+        emission_table.configure(table_path, em.get("sums", {}), args.metallicity, args.mask)
         table = emission_table.default_table()
     except (RuntimeError, OSError, ValueError) as err:
         parser.error(str(err))
@@ -428,7 +441,7 @@ def main(argv=None):
     opts = {k: getattr(args, k) for k in
             ("lines", "ratios", "split_wind", "inclination", "z", "pixel", "psf_fwhm",
              "subsample", "sb_range", "sb_decades", "ratio_range", "ratio_min_sb", "r_range", "b_range",
-             "name", "dpi", "format")}
+             "name", "dpi", "format", "metallicity", "mask")}
     opts.update(outdir=Path(args.outdir) if args.outdir else settings["out"],
                 cmap=em["cmap"], ratio_cmap=em["ratio_cmap"], panel_size=em["panel_size"],
                 time_units=plot["time_units"], time_decimals=plot["time_decimals"])

@@ -1,0 +1,23 @@
+# van Dokkum et al. 2026 (ApJL 998, L27), Fig. 7: v_LOS near the tip, digitized from the
+# figure raster (pdfimages, page 8).  Keck/LRIS points (r < 61 kpc) from the 50-65 kpc panel,
+# JWST [O III]/Halpha points (r > 61 kpc) from the zoomed panel; axes calibrated on the tick
+# marks (+-0.02 kpc, +-2 km/s); errors = half the error bar lengths (r_err 0 = none drawn).
+# r_kpc, v_kms, v_err_kms, r_err_kpc, source(0 = Keck, 1 = JWST)
+51.082,-327.5,31.3,0.000,0
+52.147,-335.6,31.8,0.000,0
+54.269,-331.8,31.3,0.000,0
+55.332,-316.2,31.3,0.000,0
+56.397,-303.2,31.3,0.000,0
+57.469,-305.5,31.8,0.000,0
+58.527,-314.1,31.3,0.000,0
+59.591,-286.1,31.3,0.000,0
+60.647,-298.9,31.3,0.000,0
+61.900,-522.3,40.5,0.205,1
+62.091,-562.8,50.2,0.205,1
+62.171,-373.2,38.3,0.205,1
+62.340,-369.8,49.6,0.205,1
+62.511,-225.5,38.8,0.205,1
+62.621,-174.9,51.3,0.205,1
+62.650,-77.7,38.8,0.205,1
+62.840,18.9,50.7,0.205,1
+62.921,70.1,38.3,0.205,1

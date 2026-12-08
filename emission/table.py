@@ -19,6 +19,7 @@ is clamped to its edge, so eps / n_H^2 is constant there (eps ~ n_H^2 in n_H).
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -57,6 +58,8 @@ class EmissionTable:
                 raise ValueError(f"{path}: line {k} has shape {v.shape}, axes give {shape}")
         self.X_H = float(self.meta["X_H"])
         self.log_floor = float(self.meta["log_floor"])
+        # Z/Zsun the table was made with (metal lines scale with it); None if not stored
+        self.Z = float(self.meta["metallicity_Zsun"]) if "metallicity_Zsun" in self.meta else None
 
     @property
     def lines(self) -> list[str]:
@@ -106,17 +109,46 @@ def load(path) -> EmissionTable:
 
 # ── Default table and line sums, used by the line_* quantities ───────────
 
-_defaults: dict = {"path": None, "sums": None}
+_defaults: dict = {"path": None, "sums": None, "metallicity": None, "mask": None}
+METALLICITY_MODES = ("run", "table")
+MASK_MODES = ("run", "none")
 
 
-def configure(path=None, sums: dict | None = None) -> None:
+def configure(path=None, sums: dict | None = None, metallicity: str | None = None,
+              mask: str | None = None) -> None:
     """
-    Table and line sums used by `default_table` / `components` from now on in
-    this process (None = config.EMISSION's).  Worker processes started with
-    fork inherit it; pass the same values to workers started otherwise.
+    Table, line sums, metallicity mode and mask mode used by `default_table` /
+    `components` / `metallicity_mode` / `mask_mode` from now on in this
+    process (None = config.EMISSION's).  Worker processes started with fork
+    inherit it; pass the same values to workers started otherwise.
     """
+    if metallicity is not None and metallicity not in METALLICITY_MODES:
+        raise ValueError(f"metallicity {metallicity!r}: one of {METALLICITY_MODES}")
+    if mask is not None and mask not in MASK_MODES:
+        raise ValueError(f"mask {mask!r}: one of {MASK_MODES}")
     _defaults["path"] = path
     _defaults["sums"] = sums
+    _defaults["metallicity"] = metallicity
+    _defaults["mask"] = mask
+
+
+def metallicity_mode() -> str:
+    """"run": metal lines scaled to each cell's Z where the run's cooling sets it
+    from a passive scalar (see plotting.quantities.metallicity); "table": the
+    table's Z everywhere.  Set by `configure`, else config.EMISSION["metallicity"]."""
+    if _defaults["metallicity"] is not None:
+        return _defaults["metallicity"]
+    return getattr(_config(), "EMISSION", {}).get("metallicity", "run")
+
+
+def mask_mode() -> str:
+    """"run": no line emission from cells the run's cooling skips (passive
+    scalar ``cool_mask_scalar`` below ``cool_mask_threshold``, see
+    plotting.quantities.emitting), as they do not radiate in the simulation;
+    "none": every cell emits.  Set by `configure`, else config.EMISSION["mask"]."""
+    if _defaults["mask"] is not None:
+        return _defaults["mask"]
+    return getattr(_config(), "EMISSION", {}).get("mask", "run")
 
 
 def default_table() -> EmissionTable:
@@ -142,10 +174,30 @@ def components(line: str) -> list[str]:
     return list(sums().get(line, [line]))
 
 
-def line_emissivities(table: EmissionTable, lines: list[str], nH, T) -> dict[str, np.ndarray]:
-    """Emissivity [erg s^-1 cm^-3] of each of ``lines`` (table lines or sums)."""
+# Hydrogen and helium lines (Ha, Hb, HeII_4686, Lya, ...); every other line is a metal line
+_H_HE = re.compile(r"^(H[a-z]|HI+|HeI+|Ly[a-z]?|Pa[a-z]?|Br[a-z]?)(_|$)")
+
+
+def is_metal(line: str) -> bool:
+    """True for a table line of a metal ([O III], [N II], ...), False for H and He lines."""
+    return _H_HE.match(line) is None
+
+
+def line_emissivities(table: EmissionTable, lines: list[str], nH, T, Z=None) -> dict[str, np.ndarray]:
+    """
+    Emissivity [erg s^-1 cm^-3] of each of ``lines`` (table lines or sums).
+    With ``Z`` (Z/Zsun, array like nH or a number) the metal lines are scaled
+    by Z / table.Z: at fixed n_H and T an optically thin metal line is linear
+    in its element's abundance (exact to < 0.5% between Cloudy tables of 0.2
+    and 1 Zsun); H and He lines are left as they are.
+    """
     needed = sorted({c for line in lines for c in components(line)})
     eps = table.emissivities(needed, nH, T)
+    if Z is not None:
+        if table.Z is None:
+            raise ValueError(f"{table.path.name} stores no metallicity_Zsun; cannot scale to Z")
+        scale = np.asarray(Z, dtype=float) / table.Z
+        eps = {c: e * scale if is_metal(c) else e for c, e in eps.items()}
     return {line: sum(eps[c] for c in components(line)) for line in lines}
 
 
