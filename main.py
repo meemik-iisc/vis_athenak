@@ -15,6 +15,7 @@ Entry point: plot the runs set up in config.py.
     python main.py tip --frames 60        # [OIII]+Halpha map of the tip vs JWST paper Fig. 3
     python main.py fig7 --frames 60       # [OIII] map, profile and v_LOS vs JWST paper Fig. 7
     python main.py cold_outline           # T slice with the N_cold outline, one panel per run
+    python main.py hst_compare            # observed HST wake above a run's T slice (HST_COMPARE)
     python main.py vtk --run turb_sigv_30 --vars temp s_00   # 3D VTK file for ParaView
 
 Without a command, config.MAIN decides what is made: the single-variable
@@ -32,7 +33,7 @@ panels (config.MASS_PANELS, without --frames) and the
 emission maps (config.EMISSION["run"]) and the velocity figure
 (config.VELOCITY["runs"]).  A
 command runs just that task:
-``python main.py <slices|combined|split|video|timeseries|cold_mass|mass_panels|cold_outline|emission|velocity|tip|fig7|vtk> --help`` lists its options.
+``python main.py <slices|combined|split|video|timeseries|cold_mass|mass_panels|cold_outline|hst_compare|emission|velocity|tip|fig7|vtk> --help`` lists its options.
 """
 
 import argparse
@@ -40,13 +41,13 @@ import sys
 
 if __package__:  # imported as vis_athenak.main
     from . import config
-    from .plotting import cold_mass, cold_outline, combined, mass_panels, slice2d, split, timeseries, video
+    from .plotting import cold_mass, cold_outline, combined, hst_compare, mass_panels, slice2d, split, timeseries, video
     from .plotting.slice2d import n_workers
     from .emission import fig7, projection, tip, velocity
     from .data_processing import export_vtk
 else:            # python main.py
     import config
-    from plotting import cold_mass, cold_outline, combined, mass_panels, slice2d, split, timeseries, video
+    from plotting import cold_mass, cold_outline, combined, hst_compare, mass_panels, slice2d, split, timeseries, video
     from plotting.slice2d import n_workers
     from emission import fig7, projection, tip, velocity
     from data_processing import export_vtk
@@ -54,7 +55,8 @@ else:            # python main.py
 COMMANDS = {"slices": slice2d.main, "combined": combined.main, "split": split.main,
             "video": video.main,
             "timeseries": timeseries.main, "cold_mass": cold_mass.main,
-            "mass_panels": mass_panels.main, "cold_outline": cold_outline.main, "emission": projection.main,
+            "mass_panels": mass_panels.main, "cold_outline": cold_outline.main,
+            "hst_compare": hst_compare.main, "emission": projection.main,
             "velocity": velocity.main, "tip": tip.main, "fig7": fig7.main,
             "vtk": export_vtk.main}
 

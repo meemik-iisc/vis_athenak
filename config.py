@@ -622,6 +622,45 @@ COLD_OUTLINE = dict(
     name="cold_outline",
 )
 
+# Representative figure (python main.py hst_compare), for a general audience:
+# (a) the observed HST wake of RBH-1 (van Dokkum et al. 2023, Fig. 1 bottom
+# left: ACS F606W + F814W colour image, axes in projected kpc from the host
+# galaxy) over (b) a run's temperature slice on the same horizontal axis, the
+# simulated black hole under the observed one (a dot in each); right of them,
+# (c) the JWST [O III] map and (d) the run's (fig7's maps), boxed in (a) and (b).
+# The HST figure is not in the repo (published image): image is relative to
+# .env OBS_DIR (absolute = as is).
+HST_COMPARE = dict(
+    run="tcgm_v200_turb_uvb",   # --run
+    label="tCGM-v200-turb",     # the run's name (fig7's map labels)
+    frame=60,                   # --frame
+    image="vandokkum2023_fig1_overview.png",
+    # the colour panel in that image: pixel box (col0, row0, col1, row1) inside its frame,
+    # and the pixel of (dx, dy) = (0, 0) with the scale; dy = along the wake (kpc)
+    crop=(182, 1212, 545, 1888), origin=(363.0, 1756.0), px_per_kpc=6.825,
+    tip=62.0,                   # kpc from the galaxy: the knot in the HST panel (its label)
+    bh_obs=(63.0, -0.2),        # kpc: where the black hole is in (a) (a dot, arrows from "black hole"):
+                                # r_bh of the JWST paper (FIG7 r_bh) on the wake's centreline there;
+                                # the slice is shifted so its black hole (x = 0) is right under it
+    obs_xlim=(-6.0, 68.0),      # kpc along the wake, (a) and (b) (grey in (b): outside the box)
+    obs_ylim=(-4.0, 4.0),       # kpc across it (true aspect)
+    variable="temp",            # PLOT_VARS entry of the slice (--variable)
+    column="cold_column",       # PLOT_VARS entry contoured (N_cold, projected along z)
+    levels=[1.0e18],            # cm^-2; [] = no outline
+    contour=dict(color="0.15", linewidth=0.5),
+    sim_xlim=(-60.0, 4.0),      # kpc, simulation x (black hole at 0)
+    sim_ylim=(-1.5, 1.5),       # kpc across the wake, the slice
+    sim_stretch=2.0,            # the slice stretched across the wake by this factor (1 = true aspect)
+    inset=True,                 # (c, d): fig7's JWST and simulated [O III] maps of the tip (--inset)
+    map_range=(55.0, 65.0),     # kpc, r shown in those maps (boxed in (a) and (b))
+    map_ylim=(-1.5, 1.5),       # kpc, b shown in them (true aspect: their size follows)
+    panel_labels=["(a) Observed: HST image", "(b) Simulated",
+                  "(c) Observed: JWST [O III]", "(d) Simulated: [O III]"],
+    width=12.0,                 # inches; (a, b) and the maps' column share it (true kpc per inch)
+    title=None,                 # e.g. "t = 60 Myr"; None = none
+    name="hst_compare",
+)
+
 # Line emission from a table of eps/n_H^2 (n_H, T) made outside vis_athenak,
 # e.g. by Cloudy (see emission/table.py for the format): the line_<name>
 # quantities (slices of e.g. line_Ha) and projected sky maps

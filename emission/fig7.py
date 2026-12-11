@@ -189,6 +189,75 @@ def axis_vlos(prof: dict, opts: dict):
 
 # ── Plot ─────────────────────────────────────────────────────────────────
 
+def simulated_map(maps: dict, opts: dict):
+    """
+    The run's map as observed (PSF, surface brightness) on the paper's r:
+    (map, r centres, b centres, r edges, b edges).
+    """
+    sim = observed(maps[opts["line"]], opts)
+    re, be = maps["r_edges"] + opts["r_bh"], maps["b_edges"]
+    return sim, 0.5 * (re[1:] + re[:-1]), 0.5 * (be[1:] + be[:-1]), re, be
+
+
+def draw_maps(ax_obs, ax_sim, maps: dict, opts: dict, fonts: dict | None = None,
+              colorbar: bool = True, labels: bool = True):
+    """
+    The observed (digitized) [O III] map on ``ax_obs`` and the run's on
+    ``ax_sim`` in the same colours (``stretch``, ``decades``, ``floor``), over
+    the same b; with ``colorbar`` the simulated map's colour bar right of
+    ``ax_sim``, with ``labels`` the panel labels and b axis labels.  Returns
+    the simulated map's image.
+    """
+    fonts = fonts or {}
+    r_bh, rlim = opts["r_bh"], opts["r_range"]
+    cmap = fig7_cmap()
+    ro, bo, vo = read_strip(opts["strip"])
+    sim, rs, bs, re, be = simulated_map(maps, opts)
+    window = ((rs >= rlim[0]) & (rs <= rlim[1]))[:, None] & (np.abs(bs) <= opts["b_max"])[None, :]
+    peak = sim[window].max()
+    # colour scale: fixed (vmax, same for every run) or this run's brightest pixel x saturate
+    vmax = opts.get("vmax") or opts["saturate"] * peak
+    log = opts["stretch"] == "log"
+    vmin = vmax * 10.0 ** -opts["decades"] if log else 0.0
+    print(f"  map: brightest pixel {peak:.3g}, colour scale {vmin:.3g}-{vmax:.3g} erg/s/cm^2/arcsec^2"
+          f" ({opts['stretch']})")
+    ax_obs.imshow(vo.T, origin="lower", extent=(*_edges(ro)[[0, -1]], *_edges(bo)[[0, -1]]),
+                  cmap=cmap, norm=Normalize(0, 1), interpolation="nearest", aspect="auto")
+    # floor: colour of zero flux, as the observed map's sky/noise sits above the darkest blue
+    sim_cmap = (LinearSegmentedColormap.from_list("fig7_floor", cmap(np.linspace(opts["floor"], 1.0, 256)))
+                if opts["floor"] > 0 else cmap)
+    sim_cmap.set_over(cmap(1.0))
+    ax_sim.set_facecolor(sim_cmap(0.0))
+    im = ax_sim.imshow(sim.T, origin="lower", extent=(re[0], re[-1], be[0], be[-1]), cmap=sim_cmap,
+                       norm=LogNorm(vmin, vmax, clip=True) if log else Normalize(0, vmax),
+                       interpolation="nearest",
+                       aspect="auto")
+    # colour bar of the simulated map, outside the panel (keeps the panels aligned)
+    if colorbar:
+        cax = ax_sim.inset_axes([1.015, 0.0, 0.025, 1.0])
+        cbar = ax_sim.figure.colorbar(im, cax=cax, extend="max" if vmax < peak else "neither")
+        cbar.set_label("erg s$^{-1}$ cm$^{-2}$\narcsec$^{-2}$", fontsize=fonts.get("ticks") or "small")
+        cbar.ax.tick_params(labelsize=fonts.get("ticks") or "small")
+        if not log:  # log ticks are already 10^n
+            cbar.formatter.set_powerlimits((0, 0))
+            cbar.ax.yaxis.get_offset_text().set_fontsize(fonts.get("ticks") or "small")
+    # both maps over the same b: the shown range, within the digitized map's extent
+    bo_edges = _edges(bo)
+    blim = (max(-opts["b_max"], bo_edges[0]), min(opts["b_max"], bo_edges[-1]))
+    texts = [t.replace("<run>", opts["label"]) for t in opts["panel_labels"]]
+    for ax, text in ((ax_obs, texts[0]), (ax_sim, texts[1])):
+        ax.set_ylim(*blim)
+        if not labels:
+            ax.axvline(r_bh, color="w", lw=0.6, ls=":")
+            continue
+        ax.set_ylabel("b [kpc]")
+        ax.text(0.01, 0.92, text, transform=ax.transAxes, ha="left", va="top", color="w",
+                fontsize=fonts.get("legend") or "small")
+        ax.axvline(r_bh, color="w", lw=0.6, ls=":")
+
+    return im
+
+
 def plot_fig7(maps: dict, sums: dict, frame, params: dict, opts: dict, path: Path,
               axis: dict | None = None) -> Path:
     apply_fonts()
@@ -203,23 +272,8 @@ def plot_fig7(maps: dict, sums: dict, frame, params: dict, opts: dict, path: Pat
                              "axes.titleweight": weight, "figure.titleweight": weight,
                              "mathtext.default": "bf" if weight == "bold" else "regular"})
     r_bh, rlim = opts["r_bh"], opts["r_range"]
-    cmap = fig7_cmap()
-
-    # observed map
     ro, bo, vo = read_strip(opts["strip"])
-    # simulated map on the paper's r
-    sim = observed(maps[opts["line"]], opts)
-    re, be = maps["r_edges"] + r_bh, maps["b_edges"]
-    rs, bs = 0.5 * (re[1:] + re[:-1]), 0.5 * (be[1:] + be[:-1])
-    window = ((rs >= rlim[0]) & (rs <= rlim[1]))[:, None] & (np.abs(bs) <= opts["b_max"])[None, :]
-    peak = sim[window].max()
-    # colour scale: fixed (vmax, same for every run) or this run's brightest pixel x saturate
-    vmax = opts.get("vmax") or opts["saturate"] * peak
-    log = opts["stretch"] == "log"
-    vmin = vmax * 10.0 ** -opts["decades"] if log else 0.0
-    print(f"  map: brightest pixel {peak:.3g}, colour scale {vmin:.3g}-{vmax:.3g} erg/s/cm^2/arcsec^2"
-          f" ({opts['stretch']})")
-
+    sim, rs, bs, _, _ = simulated_map(maps, opts)
     p_panel, v_panel = opts["profile_panel"], opts["velocity_panel"]
     heights = [1.0, 1.0] + ([1.1] if p_panel else []) + ([2.4] if v_panel else [])
     w, h = opts["figsize"]  # for the figure with all four panels; shorter with fewer
@@ -231,36 +285,7 @@ def plot_fig7(maps: dict, sums: dict, frame, params: dict, opts: dict, path: Pat
     ax_obs, ax_sim = axes.pop(0), axes.pop(0)
     ax_p = axes.pop(0) if p_panel else None
     ax_v = axes.pop(0) if v_panel else None
-    ax_obs.imshow(vo.T, origin="lower", extent=(*_edges(ro)[[0, -1]], *_edges(bo)[[0, -1]]),
-                  cmap=cmap, norm=Normalize(0, 1), interpolation="nearest", aspect="auto")
-    # floor: colour of zero flux, as the observed map's sky/noise sits above the darkest blue
-    sim_cmap = (LinearSegmentedColormap.from_list("fig7_floor", cmap(np.linspace(opts["floor"], 1.0, 256)))
-                if opts["floor"] > 0 else cmap)
-    sim_cmap.set_over(cmap(1.0))
-    ax_sim.set_facecolor(sim_cmap(0.0))
-    im = ax_sim.imshow(sim.T, origin="lower", extent=(re[0], re[-1], be[0], be[-1]), cmap=sim_cmap,
-                       norm=LogNorm(vmin, vmax, clip=True) if log else Normalize(0, vmax),
-                       interpolation="nearest",
-                       aspect="auto")
-    # colour bar of the simulated map, outside the panel (keeps the panels aligned)
-    cax = ax_sim.inset_axes([1.015, 0.0, 0.025, 1.0])
-    cbar = fig.colorbar(im, cax=cax, extend="max" if vmax < peak else "neither")
-    cbar.set_label("erg s$^{-1}$ cm$^{-2}$\narcsec$^{-2}$", fontsize=fonts.get("ticks") or "small")
-    cbar.ax.tick_params(labelsize=fonts.get("ticks") or "small")
-    if not log:  # log ticks are already 10^n
-        cbar.formatter.set_powerlimits((0, 0))
-        cbar.ax.yaxis.get_offset_text().set_fontsize(fonts.get("ticks") or "small")
-    # both maps over the same b: the shown range, within the digitized map's extent
-    bo_edges = _edges(bo)
-    blim = (max(-opts["b_max"], bo_edges[0]), min(opts["b_max"], bo_edges[-1]))
-    labels = [t.replace("<run>", opts["label"]) for t in opts["panel_labels"]]
-    for ax, text in ((ax_obs, labels[0]), (ax_sim, labels[1])):
-        ax.set_ylim(*blim)
-        ax.set_ylabel("b [kpc]")
-        ax.text(0.01, 0.92, text, transform=ax.transAxes, ha="left", va="top", color="w",
-                fontsize=fonts.get("legend") or "small")
-        ax.axvline(r_bh, color="w", lw=0.6, ls=":")
-
+    draw_maps(ax_obs, ax_sim, maps, opts, fonts)
     # profiles along r
     po = profile(vo, ro, bo, opts["profile_b"], rlim)
     ps = profile(sim, rs, bs, opts["profile_b"], rlim)
@@ -326,6 +351,31 @@ def plot_fig7(maps: dict, sums: dict, frame, params: dict, opts: dict, path: Pat
 
 
 # ── Command line ─────────────────────────────────────────────────────────
+
+def default_opts(run: str, outdir: Path | None = None, **overrides) -> dict:
+    """
+    FIG7's settings as ``main`` builds them with no flags, for other figures
+    (e.g. plotting.hst_compare) that draw the same maps; the emission table
+    must be configured (`emission_table.configure`) before `frame_maps`.
+    """
+    fc, plot = config.FIG7, config.PLOT
+    outdir = outdir or config.resolve(run)["out"]
+    data = {k: (Path(fc[k]) if Path(fc[k]).is_absolute() else REPO / fc[k]) for k in ("strip", "points")}
+    opts = dict(line=fc["line"], lines=[fc["line"]], ratios=[], split_wind=False,
+                inclination=fc["inclination"], z=fc["z"], pixel=fc["pixel"],
+                pixel_kpc=fc["pixel"] * fc["kpc_per_arcsec"],
+                D_L=luminosity_distance_from_scale(fc["z"], fc["kpc_per_arcsec"]),
+                psf_fwhm=fc["psf_fwhm"], subsample=fc["subsample"], r_bh=fc["r_bh"],
+                r_range=tuple(fc["r_range"]), b_max=fc["b_max"], saturate=fc["saturate"],
+                vmax=fc.get("vmax"), stretch=fc.get("stretch", "linear"),
+                decades=fc.get("decades", 2.5), floor=fc.get("floor", 0.0),
+                kpc_per_arcsec=fc["kpc_per_arcsec"],
+                panel_labels=fc.get("panel_labels") or ["RBH-1, JWST [O III]", "<run> [O III]"],
+                label=(fc.get("labels") or {}).get(run, run), outdir=outdir, **data,
+                time_units=plot["time_units"], time_decimals=plot["time_decimals"])
+    opts.update(overrides)
+    return opts
+
 
 def main(argv=None):
     if not hasattr(config, "FIG7"):
