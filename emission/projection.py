@@ -110,6 +110,13 @@ def kpc_per_arcsec(z: float) -> float:
     return comoving_distance_kpc(z) / (1.0 + z) * ARCSEC
 
 
+def luminosity_distance_from_scale(z: float, scale_kpc_per_arcsec: float) -> float:
+    """D_L [cm] of the cosmology with this angular scale at z: D_L = (1+z)^2 D_A,
+    D_A = scale / (1 arcsec).  Pixels sized with the same scale then give
+    SB = (L/A) / (4 pi (1+z)^4) exactly, whatever the cosmology."""
+    return (1.0 + z)**2 * scale_kpc_per_arcsec / ARCSEC * KPC_CGS
+
+
 # ── Projection ───────────────────────────────────────────────────────────
 
 def _edges(lo: float, hi: float, step: float) -> np.ndarray:

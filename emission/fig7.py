@@ -14,7 +14,9 @@ hole at r_bh):
      the figure's colour map, 0 = darkest blue .. 1 = red; the paper's stretch
      is not given, so it ranks brightness, it is not a flux);
   2. the run's [O III] map on the same grid (0.05" pixels of the paper's
-     kpc_per_arcsec, Gaussian PSF, i, the projection of emission/projection.py),
+     kpc_per_arcsec, Gaussian PSF, i, the projection of emission/projection.py;
+     surface brightness with D_L = (1+z)^2 D_A of that same scale, so pixel
+     size and distance come from one cosmology),
      linear from 0 (or, with ``stretch`` "log", ``decades`` below the top) to
      its brightest pixel times ``saturate``, or to a fixed ``vmax`` (the same
      for every run), brighter = red, in the same colours, zero flux at
@@ -67,7 +69,7 @@ else:  # run from the repo root
 
 from . import table as emission_table  # noqa: E402
 from .projection import (FWHM_SIGMA, KPC_CGS, frame_maps, line_label,  # noqa: E402
-                         luminosity_distance_cm, observed, read_cache, write_cache)
+                         luminosity_distance_from_scale, observed, read_cache, write_cache)
 from .velocity import COLD, bh_velocity, frame_sums, read_points, rebin, weight_label  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -405,7 +407,7 @@ def main(argv=None):
     data = {k: (Path(fc[k]) if Path(fc[k]).is_absolute() else REPO / fc[k]) for k in ("strip", "points")}
     opts = dict(line=fc["line"], lines=[fc["line"]], ratios=[], split_wind=False,
                 inclination=args.inclination, z=fc["z"], pixel=fc["pixel"],
-                pixel_kpc=fc["pixel"] * fc["kpc_per_arcsec"], D_L=luminosity_distance_cm(fc["z"]),
+                pixel_kpc=fc["pixel"] * fc["kpc_per_arcsec"], D_L=luminosity_distance_from_scale(fc["z"], fc["kpc_per_arcsec"]),
                 psf_fwhm=args.psf_fwhm, subsample=fc["subsample"], r_bh=args.r_bh,
                 r_range=tuple(args.r_range), b_max=fc["b_max"], saturate=args.saturate, vmax=args.vmax,
                 stretch=args.stretch, decades=args.decades, floor=args.floor,

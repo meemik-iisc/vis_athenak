@@ -31,10 +31,10 @@ The image is written to `<run out>/emission/fig7_OIII_i29.00060.png`. The code i
    - The black hole moves along x1, which is tilted towards the observer by i = 29°. The line of sight is (sin i, 0, cos i) in (x1, x2, x3).
    - Sky coordinates are r = r_bh + x1 cos i − x3 sin i and b = x2, with the black hole at r_bh = 63 kpc on the paper's r.
    - Each cell's luminosity ε dV is summed into 0.05″ pixels (0.3975 kpc at 7.95 kpc/arcsec), the same grid as the digitized map.
-4. **Surface brightness.** SB = L_pixel / (4π D_L²) / (0.05″)², at z = 0.96 with a Planck18 luminosity distance (includes the (1+z)⁴ dimming), in erg s⁻¹ cm⁻² arcsec⁻².
+4. **Surface brightness.** SB = L_pixel / (4π D_L²) / (0.05″)², in erg s⁻¹ cm⁻² arcsec⁻², at z = 0.96. D_L = (1+z)² D_A with D_A from the same 7.95 kpc/arcsec that sizes the pixels, so SB = (L/A) / (4π (1+z)⁴) exactly (the (1+z)⁴ dimming is included). Before 2026-12-11 D_L came from Planck18 (8.16 kpc/arcsec), which made the map 5.3% too faint.
 5. **PSF.** The map is convolved with a Gaussian PSF of FWHM 0.15″.
 6. **Colour scale.**
-   - Log, from the brightest pixel in the window shown (1.67 × 10⁻²⁰ erg s⁻¹ cm⁻² arcsec⁻²) down 1.5 decades (5.3 × 10⁻²²). Fainter pixels get the lowest colour.
+   - Log, from the brightest pixel in the window shown (1.76 × 10⁻²⁰ erg s⁻¹ cm⁻² arcsec⁻²) down 1.5 decades (5.6 × 10⁻²²). Fainter pixels get the lowest colour.
    - The colours are the same as in panel (a), but zero flux sits at 0.1 along the colour map, not at the darkest blue (the `floor` setting).
 
 Both maps are shown for 50 < r < 65 kpc and |b| < 2.2 kpc. The brightness is compared in shape only: panel (a) has no flux scale.

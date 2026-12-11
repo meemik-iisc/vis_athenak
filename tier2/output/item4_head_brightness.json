@@ -1,0 +1,64 @@
+{
+  "run": "tcgm_v200_turb_uvb",
+  "frame": 60,
+  "line": "OIII_5007",
+  "z": 0.96,
+  "psf_fwhm_arcsec": 0.15,
+  "pixel_arcsec": 0.05,
+  "pixel_kpc": 0.3975,
+  "sb_definition": {
+    "formula": "SB = L_pix / (4 pi D_L^2) / pixel_arcsec^2  (emission.projection.observed)",
+    "D_L_Mpc": 6299.47569344682,
+    "kpc_per_arcsec_of_D_L": 7.95,
+    "kpc_per_arcsec_used_for_pixels": 7.95,
+    "dimming_1_over_1pz4": 0.06776036154587123,
+    "includes_1pz4_dimming": true
+  },
+  "psf": {
+    "peak_sb": 1.7629641562026017e-20,
+    "peak_r": 62.40375,
+    "peak_b": 0.19875,
+    "peak_sb_tolman": 1.762964156202602e-20,
+    "peak_sb_tolman_over_map": 1.0000000000000002,
+    "half_peak_pixels": 14,
+    "half_peak_area_arcsec2": 0.035,
+    "half_peak_area_kpc2": 2.2120875,
+    "half_peak_r_range": [
+      61.60875,
+      63.19875
+    ],
+    "half_peak_flux": 4.536231147509746e-22,
+    "half_peak_luminosity": 2.1538474466001476e+36,
+    "window_flux": 9.7807727943656e-22
+  },
+  "no_psf": {
+    "peak_sb": 5.190162666621895e-20,
+    "peak_r": 62.80125,
+    "peak_b": 0.19875,
+    "peak_sb_tolman": 5.1901626666218956e-20,
+    "peak_sb_tolman_over_map": 1.0000000000000002,
+    "half_peak_pixels": 4,
+    "half_peak_area_arcsec2": 0.010000000000000002,
+    "half_peak_area_kpc2": 0.6320250000000001,
+    "half_peak_r_range": [
+      62.40375,
+      62.80125
+    ],
+    "half_peak_flux": 4.413743372234518e-22,
+    "half_peak_luminosity": 2.0956890385655147e+36,
+    "window_flux": 9.781782174680104e-22
+  },
+  "observed_digitized": {
+    "note": "colour-map position (brightness rank, saturated core), not flux: no absolute SB or flux",
+    "peak_value": 1.0,
+    "peak_r": 62.137,
+    "peak_b": 0.103,
+    "half_peak_pixels": 27,
+    "half_peak_area_arcsec2": 0.06750000000000002,
+    "half_peak_area_kpc2": 4.26616875,
+    "half_peak_r_range": [
+      61.342,
+      63.726
+    ]
+  }
+}
